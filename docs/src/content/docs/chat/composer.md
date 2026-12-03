@@ -13,6 +13,12 @@ editor-context chip, then the model button, the permission button and the contex
 - **Multi-line prompt** with Send/Stop, Enter-to-send (or Ctrl+Enter, configurable),
   Shift+Enter for a newline. The placeholder names the keys in force, and so does the send button's
   tooltip.
+- **Suggested next prompt**: after a turn, Claude may guess what you will ask next. The guess
+  shows in the empty prompt, in italics, in place of the usual placeholder; Tab puts it in the
+  prompt to edit or send, and typing anything else ignores it. Not every turn has one: there is
+  none after the first turn of a conversation, in plan mode, after an error, or while the chat is
+  hidden, and Claude Code drops guesses it is not confident about. To turn it off, set
+  `promptSuggestionEnabled` to `false` in Claude Code's `settings.json`.
 - **Write while it is still working**: the message is sent at once and Claude reads it when the
   step in progress ends, in the same turn. Until then the message waits at the bottom of the
   conversation, paler than the others, with a cross that takes it back into the composer; see
@@ -145,7 +151,7 @@ change is visible where you are already looking. The modes and what each one ask
 | Shift+Enter | newline |
 | ↑ / ↓ | previous and next prompt (from the first and last line); move in an open list |
 | PageUp / PageDown | a page at a time in an open list |
-| Tab | in an open list, pick the highlighted entry, like Enter |
+| Tab | in an open list, pick the highlighted entry, like Enter; in an empty prompt showing a suggestion, take it |
 | Shift+Tab | cycle the permission mode |
 | Home / End | start and end of the line; with Ctrl, of the whole text. Outside a text field they scroll the conversation to its top or bottom |
 | Ctrl+F | the chat's own find bar, not Visual Studio's Find |

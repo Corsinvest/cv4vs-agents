@@ -324,6 +324,12 @@ public class RateLimitNotification
     public string Message { get; set; }
 }
 
+/// <summary>The CLI's predicted next prompt (chat_prompt_suggestion).</summary>
+public class PromptSuggestionNotification
+{
+    public string Suggestion { get; set; }
+}
+
 /// <summary>The answer to cancel_cli_prompt. Cancelled is false when the CLI had already read
 /// the prompt: it is then part of the conversation and stays on screen.</summary>
 public class CancelPromptResponse

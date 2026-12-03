@@ -144,6 +144,12 @@ public class SubagentDetachNotification
     public string ToolUseId { get; set; }
 }
 
+/// <summary>set_prompt_suggestions_paused: the composer is off screen (true) or back (false).</summary>
+public class SetPromptSuggestionsPausedNotification
+{
+    public bool Paused { get; set; }
+}
+
 /// <summary>Take one prompt back from the CLI's queue (cancel_cli_prompt).</summary>
 public class CancelPromptRequest
 {

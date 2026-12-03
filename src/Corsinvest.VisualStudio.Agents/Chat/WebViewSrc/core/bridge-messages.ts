@@ -70,6 +70,8 @@ export const Msg = {
             subagentCancelAll: 'subagent_cancel_all',
             subagentDetach: 'subagent_detach',
             getCompactSummary: 'get_compact_summary',
+            promptDraftActivity: 'prompt_draft_activity',
+            setPromptSuggestionsPaused: 'set_prompt_suggestions_paused',
         },
         ui: {
             ready: 'webview_ready',
@@ -126,6 +128,7 @@ export const Msg = {
             stats: 'chat_stats',
             statsIndexDone: 'chat_stats_index_done',
             rateLimit: 'chat_rate_limit',
+            promptSuggestion: 'chat_prompt_suggestion',
             promptsGone: 'chat_prompts_gone',
             notice: 'chat_notice',
             remoteControl: 'chat_remote_control',

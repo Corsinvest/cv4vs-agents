@@ -138,6 +138,14 @@ internal sealed partial class WebViewMessageHandler(WebViewBridge bridge,
                 HandleSubagentDetach(data, id);
                 break;
 
+            case BridgeMessages.FromWebView.Chat.PromptDraftActivity:
+                _ = client?.NotePromptDraftActivityAsync();
+                break;
+
+            case BridgeMessages.FromWebView.Chat.SetPromptSuggestionsPaused:
+                _ = client?.SetPromptSuggestionsPausedAsync(data.ToObject<Contracts.SetPromptSuggestionsPausedNotification>().Paused);
+                break;
+
             case BridgeMessages.FromWebView.Chat.GetHistory:
                 HandleGetHistory(data, id);
                 break;

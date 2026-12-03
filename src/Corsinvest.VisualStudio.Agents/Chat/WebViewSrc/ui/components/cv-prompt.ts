@@ -11,6 +11,7 @@ import Stop16Filled from '@fluentui/svg-icons/icons/stop_16_filled.svg';
 import { iconUrl } from '../../core/icon-url';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
+import { draftActivityDue } from '../../core/prompt-suggestion';
 import { bridge } from '../../core/bridge';
 import { Msg } from '../../core/bridge-messages';
 import type {
@@ -22,6 +23,8 @@ import type {
     NoticeNotification,
     NoticeDismissedDetail,
     PromptHistoryNotification,
+    PromptSuggestionNotification,
+    SetPromptSuggestionsPausedNotification,
     UserTextEcho,
     IdeContextRef,
     UserImageDto,
@@ -264,6 +267,9 @@ export class CvPrompt extends LitElement implements CommandHost {
             #input::placeholder {
                 color: var(--colorNeutralForeground3);
             }
+            #input.has-suggestion::placeholder {
+                font-style: italic;
+            }
             /* Outside the field and with no chrome of its own: these settings outlive the message,
                so nothing should tie them to it. */
             #toolbar {
@@ -328,6 +334,12 @@ export class CvPrompt extends LitElement implements CommandHost {
 
     @state() private _isBusy = appState.isBusy;
     @state() private _hasText = false;
+    // The CLI's guess at the next prompt. Shown only in an empty, idle composer, which the
+    // placeholder gives for free; Tab takes it.
+    @state() private _suggestion: string | null = null;
+    private _draftSentAt: number | null = null;
+    // What the host was last told; it re-sends it to each new process.
+    private _pausedSent = false;
     @state() private _attachments: Attachment[] = [];
     @state() private _dragOver = false;
     @state() private _atOpen = false;
@@ -388,6 +400,8 @@ export class CvPrompt extends LitElement implements CommandHost {
     private _offCleared?: () => void;
     private _offRate?: () => void;
     private _offNotice?: () => void;
+    private _offSuggestion?: () => void;
+    private _offStarted?: () => void;
 
     // Input ↑/↓ prompt history (shell-style). Oldest first; the typed prompts of
     // the current conversation. Seeded from the loaded session, appended on send.
@@ -402,6 +416,10 @@ export class CvPrompt extends LitElement implements CommandHost {
         super();
         this._subs.on('isBusy', (v) => {
             this._isBusy = v;
+            // A guess about the turn that just ended; the next turn brings its own, or none.
+            if (v) {
+                this._suggestion = null;
+            }
         });
         this._subs.on('permissionMode', (v) => {
             this._permissionMode = v;
@@ -445,6 +463,20 @@ export class CvPrompt extends LitElement implements CommandHost {
             // still applies to the session being switched to.
             this._noticeStack?.clear();
             this._rateKey = null;
+            this._suggestion = null;
+        });
+
+        this._offSuggestion = bridge.onNotification<PromptSuggestionNotification>(
+            Msg.toWebView.chat.promptSuggestion,
+            (d) => {
+                // The CLI sends it after the turn's result: arriving busy means a queued prompt has
+                // already started the next turn, which makes this guess stale.
+                this._suggestion = this._isBusy ? null : d?.suggestion || null;
+            },
+        );
+        // A new process is a new conversation as far as the guess goes.
+        this._offStarted = bridge.onNotification(Msg.toWebView.cli.started, () => {
+            this._suggestion = null;
         });
 
         // Turn-scoped notices: this stack keeps the `composer` ones (session-scoped `top` ones go to
@@ -499,6 +531,24 @@ export class CvPrompt extends LitElement implements CommandHost {
         // menu's own search box holds focus (not the textarea), and VS's Esc arrives as a synthetic
         // document keydown (ui_escape); neither reaches the textarea's @keydown across the shadow.
         document.addEventListener('keydown', this._onDocKeyDown, true);
+        document.addEventListener('visibilitychange', this._onVisibilityChange);
+        // Always on connect: a reloaded WebView cannot know what its previous page told the host.
+        this._sendSuggestionsPaused();
+    }
+
+    // A hidden composer cannot show a suggestion, so the CLI need not make one.
+    private _onVisibilityChange = (): void => {
+        if (document.hidden !== this._pausedSent) {
+            this._sendSuggestionsPaused();
+        }
+    };
+
+    private _sendSuggestionsPaused(): void {
+        this._pausedSent = document.hidden;
+        bridge.sendNotification<SetPromptSuggestionsPausedNotification>(
+            Msg.fromWebView.chat.setPromptSuggestionsPaused,
+            { paused: document.hidden },
+        );
     }
 
     override disconnectedCallback(): void {
@@ -507,8 +557,11 @@ export class CvPrompt extends LitElement implements CommandHost {
         this._offCleared?.();
         this._offRate?.();
         this._offNotice?.();
+        this._offSuggestion?.();
+        this._offStarted?.();
         document.removeEventListener('pointerdown', this._onDocPointerDown, true);
         document.removeEventListener('keydown', this._onDocKeyDown, true);
+        document.removeEventListener('visibilitychange', this._onVisibilityChange);
     }
 
     /** Esc closes an open composer menu from anywhere (menu search box or VS's synthetic Esc),
@@ -648,6 +701,11 @@ export class CvPrompt extends LitElement implements CommandHost {
 
     private _onInput = (e: InputEvent): void => {
         this._hasText = this._ta.value.trim().length > 0;
+        const now = Date.now();
+        if (draftActivityDue(this._ta.value, this._isBusy, now, this._draftSentAt)) {
+            this._draftSentAt = now;
+            bridge.sendNotification(Msg.fromWebView.chat.promptDraftActivity);
+        }
         this._autoResize();
         // Any real edit exits history navigation (shell-style): the recalled text
         // is now the user's working draft.
@@ -996,6 +1054,25 @@ export class CvPrompt extends LitElement implements CommandHost {
         ) {
             this._historyOnArrow(e.key === 'ArrowUp' ? -1 : 1);
         }
+        // Tab takes the suggestion the placeholder is showing, without sending it.
+        if (
+            e.key === 'Tab' &&
+            !e.shiftKey &&
+            !e.ctrlKey &&
+            !e.altKey &&
+            !e.metaKey &&
+            this._suggestionShown() &&
+            !this._atOpen &&
+            !this._cmdOpen
+        ) {
+            e.preventDefault();
+            e.stopPropagation();
+            const text = this._suggestion!;
+            this._ta.value = text;
+            this._ta.setSelectionRange(text.length, text.length);
+            this._onInput(new InputEvent('input', { inputType: 'insertReplacementText' }));
+            return;
+        }
         // Shift+Tab cycles through permission modes (Anthropic CLI parity).
         if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
             e.preventDefault();
@@ -1151,11 +1228,18 @@ export class CvPrompt extends LitElement implements CommandHost {
         }
     };
 
+    private _suggestionShown(): boolean {
+        return !this._isBusy && !!this._suggestion && this._ta.value === '';
+    }
+
     private _submit(): void {
         const text = this._ta.value.trim();
         if (!text && this._attachments.length === 0) {
             return;
         }
+        this._suggestion = null;
+        // The next draft's first key is news to the CLI again.
+        this._draftSentAt = null;
         // Client-minted uuid: the CLI reuses it for the JSONL entry, so
         // fork_session works on live messages too (not just replayed ones).
         const uuid = crypto.randomUUID();
@@ -1816,16 +1900,19 @@ export class CvPrompt extends LitElement implements CommandHost {
                         <textarea
                             id="input"
                             spellcheck=${appState.ui.spellCheckComposer ? 'true' : 'false'}
+                            class=${!this._isBusy && this._suggestion ? 'has-suggestion' : ''}
                             placeholder=${
-                                this._isBusy
-                                    ? // VS Code's own wording while a turn runs, plus the one key
-                                      // nothing else on screen names.
-                                      'Queue another message…  ·  Esc to stop'
-                                    : // @ and / are the two things nobody discovers on their own, so they
-                                      // lead; the send key follows because it's configurable (Ctrl+Enter).
-                                      `Send a message…  @ for files, / for commands  ·  ${
-                                          appState.ui.useCtrlEnterToSend ? 'Ctrl+Enter' : 'Enter'
-                                      } to send`
+                                !this._isBusy && this._suggestion
+                                    ? this._suggestion
+                                    : this._isBusy
+                                      ? // VS Code's own wording while a turn runs, plus the one key
+                                        // nothing else on screen names.
+                                        'Queue another message…  ·  Esc to stop'
+                                      : // @ and / are the two things nobody discovers on their own, so they
+                                        // lead; the send key follows because it's configurable (Ctrl+Enter).
+                                        `Send a message…  @ for files, / for commands  ·  ${
+                                            appState.ui.useCtrlEnterToSend ? 'Ctrl+Enter' : 'Enter'
+                                        } to send`
                             }
                             rows="1"
                             aria-label="Prompt"

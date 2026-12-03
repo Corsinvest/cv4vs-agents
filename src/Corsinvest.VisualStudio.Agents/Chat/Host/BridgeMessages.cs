@@ -136,6 +136,10 @@ internal static class BridgeMessages
             /// by toolUseId, which is what the CLI takes. One-way.</summary>
             public const string SubagentDetach = "subagent_detach";
             public const string GetCompactSummary = "get_compact_summary";
+            /// <summary>One-way, no payload: someone is typing. Throttled WebView-side.</summary>
+            public const string PromptDraftActivity = "prompt_draft_activity";
+            /// <summary>One-way: the composer went off screen (true) or came back (false).</summary>
+            public const string SetPromptSuggestionsPaused = "set_prompt_suggestions_paused";
         }
 
         /// <summary>WebView app-level signals to the host.</summary>
@@ -224,6 +228,8 @@ internal static class BridgeMessages
             /// re-reads the stats (cache is now up to date).</summary>
             public const string StatsIndexDone = "chat_stats_index_done";
             public const string RateLimit = "chat_rate_limit";
+            /// <summary>The CLI's predicted next prompt, shown as the composer's placeholder.</summary>
+            public const string PromptSuggestion = "chat_prompt_suggestion";
             /// <summary>Prompts waiting in the CLI's queue that will never run.</summary>
             public const string PromptsGone = "chat_prompts_gone";
             /// <summary>A CLI advisory (system/informational) shown as a session notice at the top of

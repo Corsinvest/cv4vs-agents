@@ -89,6 +89,12 @@ public interface IClaudeClient : IDisposable
     /// One-way: nothing brings it back.</summary>
     Task DetachTaskAsync(string toolUseId = null);
 
+    /// <summary>Pause (true) or resume prompt suggestions while the composer is off screen.</summary>
+    Task SetPromptSuggestionsPausedAsync(bool paused);
+
+    /// <summary>Someone is typing in the composer.</summary>
+    Task NotePromptDraftActivityAsync();
+
     /// <summary>Generates a short AI title for the session via CLI (uses Haiku under the hood).</summary>
     Task<string> GenerateSessionTitleAsync(string description, bool persist = false);
 
@@ -156,6 +162,8 @@ public interface IClaudeClient : IDisposable
     event EventHandler ActivityObserved;
     event EventHandler<HookCallbackEventArgs> HookCallbackRequested;
     event EventHandler<RateLimitEventArgs> RateLimitReceived;
+    /// <summary>The CLI's predicted next prompt (never empty).</summary>
+    event EventHandler<string> PromptSuggestionReceived;
     /// <summary>`system/bridge_state`: Remote Control connection state changes on the live session.</summary>
     event EventHandler<BridgeStateEventArgs> BridgeStateChanged;
     event EventHandler<AssistantTextDeltaEventArgs> AssistantTextDelta;

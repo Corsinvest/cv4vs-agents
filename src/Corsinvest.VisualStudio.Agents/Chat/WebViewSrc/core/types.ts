@@ -110,6 +110,9 @@ export type { AgentRunTotalsDto } from './generated/AgentRunTotalsDto';
  *  Generated from C# by TypeGen, re-exported here. */
 export type { RateLimitNotification } from './generated/RateLimitNotification';
 export type { PromptsGoneNotification } from './generated/PromptsGoneNotification';
+/** The CLI's predicted next prompt (`chat_prompt_suggestion`) and the pause the composer asks for. */
+export type { PromptSuggestionNotification } from './generated/PromptSuggestionNotification';
+export type { SetPromptSuggestionsPausedNotification } from './generated/SetPromptSuggestionsPausedNotification';
 export type { CancelPromptRequest } from './generated/CancelPromptRequest';
 export type { CancelPromptResponse } from './generated/CancelPromptResponse';
 export type { NoticeNotification } from './generated/NoticeNotification';
