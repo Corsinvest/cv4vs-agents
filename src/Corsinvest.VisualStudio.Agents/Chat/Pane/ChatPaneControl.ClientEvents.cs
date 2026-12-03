@@ -51,6 +51,7 @@ public partial class ChatPaneControl
         c.ProcessExited += OnProcessExited;
         c.HookCallbackRequested += OnHookCallback;
         c.RateLimitReceived += OnRateLimit;
+        c.PromptSuggestionReceived += OnPromptSuggestion;
         c.BridgeStateChanged += OnBridgeStateChanged;
     }
 
@@ -78,6 +79,7 @@ public partial class ChatPaneControl
         c.ProcessExited -= OnProcessExited;
         c.HookCallbackRequested -= OnHookCallback;
         c.RateLimitReceived -= OnRateLimit;
+        c.PromptSuggestionReceived -= OnPromptSuggestion;
         c.BridgeStateChanged -= OnBridgeStateChanged;
     }
 
@@ -738,6 +740,10 @@ public partial class ChatPaneControl
                 }
             }
         });
+
+    private void OnPromptSuggestion(object sender, string suggestion)
+        => Dispatcher.Invoke(() => _bridge.Send(BridgeMessages.ToWebView.Chat.PromptSuggestion,
+                                                new Contracts.PromptSuggestionNotification { Suggestion = suggestion }));
 
     // Map rate_limit_info to a banner: "allowed" clears it, else a message.
     // Webview de-dupes by `key`.

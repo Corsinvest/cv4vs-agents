@@ -99,6 +99,8 @@ internal sealed partial class ClaudeClient : IClaudeClient
     public event EventHandler ActivityObserved;
     public event EventHandler<HookCallbackEventArgs> HookCallbackRequested;
     public event EventHandler<RateLimitEventArgs> RateLimitReceived;
+    /// <summary>The CLI's predicted next prompt (never empty).</summary>
+    public event EventHandler<string> PromptSuggestionReceived;
     /// <summary>Remote Control bridge changed state. Only `failed` is actionable.</summary>
     public event EventHandler<BridgeStateEventArgs> BridgeStateChanged;
     public event EventHandler<AssistantTextDeltaEventArgs> AssistantTextDelta;
@@ -392,8 +394,11 @@ internal sealed partial class ClaudeClient : IClaudeClient
                     },
                 },
                 sdkMcpServers = sdkServers,
+                promptSuggestions = true,
             });
             if (resp == null) { return; }
+            // The pause lives in the process, so a new one starts unpaused whatever the pane holds.
+            if (PromptSuggestionsPaused) { _ = SetPromptSuggestionsPausedAsync(true); }
             var models = resp["models"] as JArray;
             var unavailable = resp["unavailable_models"] as JArray;
             var commands = resp["commands"] as JArray;
@@ -724,6 +729,26 @@ internal sealed partial class ClaudeClient : IClaudeClient
             _log.LogException("[client] set_max_thinking_tokens", ex);
             throw;
         }
+    }
+
+    /// <summary>Whether the pane asked to pause prompt suggestions (its composer is off screen).
+    /// Kept here so <see cref="StartupAsync"/> can hand it to each new process.</summary>
+    public bool PromptSuggestionsPaused { get; private set; }
+
+    /// <summary>Fire-and-forget; never throws. An older CLI answers unknown-subtype, which only
+    /// means it keeps suggesting.</summary>
+    public async Task SetPromptSuggestionsPausedAsync(bool paused)
+    {
+        PromptSuggestionsPaused = paused;
+        try { await SendControlRequestAsync(ClientMessages.ControlSubtype.SetPromptSuggestionsPaused, new { paused }); }
+        catch (Exception ex) { _log.Debug(() => $"[client] set_prompt_suggestions_paused: {ex.Message}"); }
+    }
+
+    /// <summary>Fire-and-forget; never throws. Throttling is the WebView's job.</summary>
+    public async Task NotePromptDraftActivityAsync()
+    {
+        try { await SendControlRequestAsync(ClientMessages.ControlSubtype.PromptDraftActivity, null); }
+        catch (Exception ex) { _log.Debug(() => $"[client] prompt_draft_activity: {ex.Message}"); }
     }
 
     public async Task<JObject> GetSettingsAsync()

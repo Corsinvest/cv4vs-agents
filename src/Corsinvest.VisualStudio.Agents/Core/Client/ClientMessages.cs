@@ -30,6 +30,9 @@ internal static class ClientMessages
         // One per prompt, ours included: {command_uuid, state}. The CLI's own account of where a
         // prompt written on stdin stands in its queue.
         public const string CommandLifecycle = "command_lifecycle";
+        // The CLI's guess at the user's next prompt: at most one per turn, after `result`, only
+        // when `initialize` asked for it. Never written to the session file.
+        public const string PromptSuggestion = "prompt_suggestion";
     }
 
     // subtype on system messages.
@@ -105,6 +108,10 @@ internal static class ClientMessages
         public const string ListModels = "list_models";
         // Payload field is `enabled`; `enable` is accepted but answers success with no body.
         public const string RemoteControl = "remote_control";
+        // One boolean per CLI process: a respawned or resumed session starts unpaused.
+        public const string SetPromptSuggestionsPaused = "set_prompt_suggestions_paused";
+        // Someone is typing in our composer. Between turns the CLI may warm the next request.
+        public const string PromptDraftActivity = "prompt_draft_activity";
 
         // Inbound (the CLI sends these to us)
         public const string CanUseTool = "can_use_tool";

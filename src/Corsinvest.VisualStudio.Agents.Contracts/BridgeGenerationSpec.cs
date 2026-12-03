@@ -78,6 +78,7 @@ public class BridgeGenerationSpec : GenerationSpec
         AddEnum<NoticePositionDto>(asUnionType: true).StringInitializers();
         AddEnum<EffortLevelDto>(asUnionType: true).StringInitializers();
         AddInterface<RateLimitNotification>();
+        AddInterface<PromptSuggestionNotification>();
         AddInterface<CancelPromptResponse>();
         AddInterface<PromptsGoneNotification>();
         AddInterface<NoticeNotification>();
@@ -220,6 +221,7 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<GetCompactSummaryRequest>().Member(x => nameof(x.SessionId)).Optional();
         AddInterface<SubagentCancelNotification>();
         AddInterface<SubagentDetachNotification>();
+        AddInterface<SetPromptSuggestionsPausedNotification>();
         AddInterface<CancelPromptRequest>();
         // getHistory always sends sessionId → keep it required-nullable.
         AddInterface<GetHistoryRequest>().Member(x => nameof(x.SessionId)).Null();

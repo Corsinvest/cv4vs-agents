@@ -141,6 +141,9 @@ internal sealed partial class ClaudeClient
             case ClientMessages.Type.RateLimitEvent: HandleRateLimit(obj); break;
             case ClientMessages.Type.StreamEvent: HandleStreamEvent(obj); break;
             case ClientMessages.Type.ToolProgress: HandleToolProgress(obj); break;
+            case ClientMessages.Type.PromptSuggestion:
+                if (obj.Val("suggestion") is { Length: > 0 } suggestion) { PromptSuggestionReceived?.Invoke(this, suggestion); }
+                break;
             case ClientMessages.Type.ConversationReset:
                 ConversationReset?.Invoke(this, obj.Val("new_conversation_id"));
                 break;
