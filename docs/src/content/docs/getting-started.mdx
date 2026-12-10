@@ -93,6 +93,23 @@ and the pane's **More** menu gains the WebView developer entries.
 Stable releases carry no `.vsix`: install them from the Marketplace, where updates arrive on their
 own.
 
+## Updates
+
+When the Marketplace has a newer release than the one you run, the first chat you open in a Visual
+Studio session says so at the top:
+
+```
+cv4vs Agents 1.17.0 is available (you have 1.16.1)   [Update]
+```
+
+**Update** opens **Extensions → Manage Extensions**, where the update is one click; Visual Studio
+installs it when you close it. On a preview the button opens the Marketplace page instead, and the
+notice also appears once the stable release of that same version is out: uninstall the preview
+before installing it.
+
+The check runs in the background, once per Visual Studio session. If the Marketplace does not
+answer within five seconds, there is simply no notice.
+
 ## Next
 
 <CardGrid>

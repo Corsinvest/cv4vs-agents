@@ -11,6 +11,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Microsoft.VisualStudio.Threading;
 
 namespace Corsinvest.VisualStudio.Agents.Core.Client;
 
@@ -51,6 +52,9 @@ internal static class ClaudeUpdate
     public static async Task<(string Latest, string Local)?> CheckAsync()
     {
         if (_told) { return null; }
+        // Off the caller's thread before anything else: the caller is the UI thread, and
+        // `claude --version` below can take seconds.
+        await TaskScheduler.Default;
 
         var local = ClaudeInstall.Version();
         if (string.IsNullOrEmpty(local)) { return null; }
@@ -212,33 +216,10 @@ internal static class ClaudeUpdate
         }
     }
 
-    /// <summary>SemVer compare on the numeric release, which is all the registry publishes.
-    /// A local build carries `+SHA` build metadata, which SemVer excludes from precedence, and
-    /// anyone running one is not waiting to be told about npm.</summary>
-    private static bool IsNewer(string latest, string local)
-    {
-        var a = Parse(latest);
-        var b = Parse(local);
-        if (a == null || b == null) { return false; }
-        for (var i = 0; i < 3; i++)
-        {
-            if (a[i] != b[i]) { return a[i] > b[i]; }
-        }
-        return false;
-    }
-
-    private static int[] Parse(string version)
-    {
-        // Drop build metadata and pre-release before splitting: "2.1.245+abc" / "2.1.245-beta.1".
-        var core = version.Split('+')[0].Split('-')[0].Split('.');
-        if (core.Length < 3) { return null; }
-        var parts = new int[3];
-        for (var i = 0; i < 3; i++)
-        {
-            if (!int.TryParse(core[i], out parts[i])) { return null; }
-        }
-        return parts;
-    }
+    /// <summary>The numeric release is all the registry publishes. A local build carries `+SHA`
+    /// build metadata, which SemVer excludes from precedence, and anyone running one is not
+    /// waiting to be told about npm.</summary>
+    private static bool IsNewer(string latest, string local) => SemVer.IsNewer(latest, local);
 
     public const string RunningMessage = "Updating Claude Code...";
 

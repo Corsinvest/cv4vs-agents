@@ -97,6 +97,9 @@ internal static class BridgeMessages
             public const string SessionHistory = "open_session_history";
             /// <summary>Open a fresh chat pane (same as the toolbar "+" for Chat).</summary>
             public const string ChatPane = "open_chat_pane";
+            /// <summary>Open Manage Extensions for this extension's update (the extension update
+            /// notice's button). No payload.</summary>
+            public const string ExtensionUpdates = "open_extension_updates";
         }
 
         /// <summary>Manage Claude Code plugins via `claude plugin` one-shot processes

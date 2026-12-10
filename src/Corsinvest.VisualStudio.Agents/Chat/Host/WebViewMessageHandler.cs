@@ -206,6 +206,10 @@ internal sealed partial class WebViewMessageHandler(WebViewBridge bridge,
                 HandleExternalUrl(data, id);
                 break;
 
+            case BridgeMessages.FromWebView.Open.ExtensionUpdates:
+                Core.ExtensionUpdate.OpenUpdates();
+                break;
+
             case BridgeMessages.FromWebView.Open.Options:
                 HandleOptions(data, id);
                 break;
