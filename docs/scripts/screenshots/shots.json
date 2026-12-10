@@ -1,0 +1,1666 @@
+{
+  "monitor": 0,
+  "pane": {
+    "width": 860,
+    "height": 1000
+  },
+  "shots": [
+    {
+      "id": "chat",
+      "kind": "chat",
+      "file": "chat.png",
+      "session": "Fix retry",
+      "height": 1540,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "eval": "document.querySelector('#messages').scrollTop = 0"
+        },
+        {
+          "eval": "document.activeElement?.blur()"
+        }
+      ]
+    },
+    {
+      "id": "tool-rows",
+      "kind": "chat",
+      "file": "chat/tool-rows.png",
+      "session": "Fix retry",
+      "height": 1400,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "scrollTo": "cv-tool-row:has(.cv-tool-row-detail:text-is('Run the retry policy tests'))"
+        }
+      ],
+      "clip": [
+        "cv-tool-row:has(.cv-tool-row-detail:text-is('Run the retry policy tests'))",
+        "cv-tool-row:has(.cv-tool-row-detail:has-text('RetryAfterTests.cs'))"
+      ],
+      "padding": 8
+    },
+    {
+      "id": "todo-list",
+      "kind": "chat",
+      "file": "chat/todo-list.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "scrollTo": "cv-tool-row:has-text('Update Todos') >> nth=0"
+        }
+      ],
+      "clip": [
+        "cv-tool-row:has-text('Update Todos') >> nth=0"
+      ],
+      "padding": 8
+    },
+    {
+      "id": "focus-row",
+      "kind": "chat",
+      "file": "chat/focus-row.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "slash": "/vm:1"
+        },
+        {
+          "eval": "document.querySelector('#messages').scrollTop = 0"
+        }
+      ],
+      "clip": [
+        "section.cv-exchange >> nth=0"
+      ],
+      "padding": 8
+    },
+    {
+      "id": "edit-diff",
+      "kind": "chat",
+      "file": "chat/edit-diff.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "scrollTo": "cv-tool-row:has(.cv-tool-row-detail:has-text('RetryPolicy.cs +6'))"
+        }
+      ],
+      "clip": [
+        "cv-tool-row:has(.cv-tool-row-detail:has-text('RetryPolicy.cs +6'))"
+      ],
+      "padding": 8
+    },
+    {
+      "id": "agent-row",
+      "kind": "chat",
+      "file": "chat/agent-row.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "scrollTo": "cv-tool-row:has-text('Find direct SendAsync callers')"
+        },
+        {
+          "click": "cv-tool-row:has-text('Find direct SendAsync callers') .cv-tool-row"
+        }
+      ],
+      "clip": [
+        "cv-tool-row:has-text('Find direct SendAsync callers')"
+      ],
+      "padding": 8
+    },
+    {
+      "id": "slash-menu",
+      "kind": "chat",
+      "file": "chat/slash-menu.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "slash": "/",
+          "run": false
+        },
+        {
+          "wait": 400
+        }
+      ],
+      "clip": [
+        "cv-popover-list",
+        "#composer-area"
+      ],
+      "padding": 0
+    },
+    {
+      "id": "add-menu",
+      "kind": "chat",
+      "file": "chat/add-menu.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "click": "fluent-button[aria-label='Add']"
+        },
+        {
+          "wait": 400
+        }
+      ],
+      "clip": [
+        "fluent-menu-list",
+        "#composer-area"
+      ],
+      "padding": 0
+    },
+    {
+      "id": "at-menu-files",
+      "kind": "chat",
+      "file": "chat/at-menu-files.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "slash": "@",
+          "run": false
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": [
+        "cv-popover-list",
+        "#composer-area"
+      ],
+      "padding": 0
+    },
+    {
+      "id": "model-list",
+      "kind": "chat",
+      "file": "chat/model-list.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "click": "fluent-button[aria-label='Model and effort']"
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "clip": [
+        "cv-popover-list",
+        "#composer-area"
+      ],
+      "padding": 0
+    },
+    {
+      "id": "permission-modes",
+      "kind": "chat",
+      "file": "chat/permission-modes.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "click": "fluent-button[aria-label='Permission mode']"
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "clip": [
+        "cv-popover-list",
+        "#composer-area"
+      ],
+      "padding": 0
+    },
+    {
+      "id": "gauge-popup",
+      "kind": "chat",
+      "file": "chat/gauge-popup.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "click": "fluent-button[aria-label='Context usage']"
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": [
+        "fluent-menu-list",
+        "#composer-area"
+      ],
+      "padding": 0
+    },
+    {
+      "id": "at-menu-symbols",
+      "kind": "chat",
+      "file": "chat/at-menu-symbols.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "slash": "@",
+          "run": false
+        },
+        {
+          "wait": 500
+        },
+        {
+          "press": "Control+ArrowRight"
+        },
+        {
+          "type": "Send"
+        },
+        {
+          "wait": 2500
+        }
+      ],
+      "clip": [
+        "cv-popover-list",
+        "#composer-area"
+      ]
+    },
+    {
+      "id": "usage-dialog",
+      "kind": "chat",
+      "file": "chat/usage-dialog.png",
+      "session": "Fix retry",
+      "height": 1500,
+      "steps": [
+        {
+          "click": "fluent-button[aria-label='Context usage']"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "click": "fluent-menu-item:text-is('Usage')"
+        },
+        {
+          "wait": 3000
+        }
+      ],
+      "clip": [
+        "dialog.dialog"
+      ]
+    },
+    {
+      "id": "context-usage-dialog",
+      "kind": "chat",
+      "file": "chat/context-usage-dialog.png",
+      "session": "Fix retry",
+      "height": 1500,
+      "steps": [
+        {
+          "click": "fluent-button[aria-label='Context usage']"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "click": "fluent-menu-item:text-is('Context usage')"
+        },
+        {
+          "wait": 3000
+        }
+      ],
+      "clip": [
+        "dialog.dialog"
+      ]
+    },
+    {
+      "id": "statistics-dialog",
+      "kind": "chat",
+      "file": "chat/statistics-dialog.png",
+      "session": "Fix retry",
+      "height": 1500,
+      "steps": [
+        {
+          "click": "fluent-button[aria-label='Context usage']"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "click": "fluent-menu-item:text-is('Statistics')"
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "click": "cv-segmented fluent-button:text-is('All') >> nth=0"
+        },
+        {
+          "until": "(() => { const texts = []; const walk = r => { for (const e of r.querySelectorAll('*')) { if (e.children.length === 0) texts.push(e.textContent.trim()); if (e.shadowRoot) walk(e.shadowRoot); } }; walk(document); return texts.some(t => /^\\d+(\\.\\d+)?M$/.test(t)); })()"
+        }
+      ],
+      "clip": [
+        "dialog.dialog"
+      ]
+    },
+    {
+      "id": "permission-prompt",
+      "kind": "chat",
+      "file": "chat/permission-prompt.png",
+      "session": "Fix retry",
+      "reload": true,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_tool_permission",
+            "data": {
+              "id": "toolu_doc_bash",
+              "name": "Bash",
+              "preview": "dotnet test tests/Net.Tests --filter RetryPolicy",
+              "input": {
+                "command": "dotnet test tests/Net.Tests --filter RetryPolicy",
+                "description": "Run the retry policy tests"
+              },
+              "parentToolUseId": null,
+              "needsPermission": true,
+              "permissionSuggestions": [
+                {
+                  "type": "addRules",
+                  "rules": [
+                    {
+                      "toolName": "Bash",
+                      "ruleContent": "dotnet test:*"
+                    }
+                  ],
+                  "behavior": "allow",
+                  "destination": "localSettings"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": [
+        "#permission-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "chat_tool_permission_cancel",
+            "data": {
+              "toolUseId": "toolu_doc_bash"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "permission-edit",
+      "kind": "chat",
+      "file": "chat/permission-edit.png",
+      "session": "Fix retry",
+      "reload": true,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_tool_permission",
+            "data": {
+              "id": "toolu_doc_edit",
+              "name": "Edit",
+              "preview": "C:\\Temp\\RetryDemo\\src\\Sync\\FeedPoller.cs",
+              "input": {
+                "file_path": "C:\\Temp\\RetryDemo\\src\\Sync\\FeedPoller.cs",
+                "old_string": "        using var res = await _http.SendAsync(req, ct);",
+                "new_string": "        using var res = await RetryPolicy.SendWithRetryAsync(_http, req);",
+                "replace_all": false
+              },
+              "parentToolUseId": null,
+              "needsPermission": true,
+              "permissionSuggestions": [
+                {
+                  "type": "setMode",
+                  "mode": "acceptEdits",
+                  "destination": "session"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": [
+        "#permission-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "chat_tool_permission_cancel",
+            "data": {
+              "toolUseId": "toolu_doc_edit"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "permission-mcp",
+      "kind": "chat",
+      "file": "chat/permission-mcp.png",
+      "session": "Fix retry",
+      "reload": true,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_tool_permission",
+            "data": {
+              "id": "toolu_doc_mcp",
+              "name": "mcp__github__create_issue",
+              "preview": "",
+              "input": {
+                "owner": "contoso",
+                "repo": "retry-demo",
+                "title": "Telemetry uploader skips the retry policy on purpose",
+                "labels": [
+                  "docs"
+                ]
+              },
+              "parentToolUseId": null,
+              "needsPermission": true,
+              "permissionSuggestions": []
+            }
+          }
+        },
+        {
+          "wait": 800
+        },
+        {
+          "click": "#permission-area >> text=Details"
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "clip": [
+        "#permission-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "chat_tool_permission_cancel",
+            "data": {
+              "toolUseId": "toolu_doc_mcp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ask-multi",
+      "kind": "chat",
+      "file": "chat/ask-multi.png",
+      "session": "Fix retry",
+      "reload": true,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_tool_permission",
+            "data": {
+              "id": "toolu_doc_ask2",
+              "name": "AskUserQuestion",
+              "preview": "",
+              "input": {
+                "questions": [
+                  {
+                    "question": "Which callers should go through the retry policy?",
+                    "header": "Callers",
+                    "multiSelect": true,
+                    "options": [
+                      {
+                        "label": "FeedPoller",
+                        "description": "Polls a third-party feed on a timer"
+                      },
+                      {
+                        "label": "Uploader",
+                        "description": "Fire-and-forget telemetry"
+                      },
+                      {
+                        "label": "HealthProbe",
+                        "description": "Pings the service every 30 s"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "parentToolUseId": null,
+              "needsPermission": true,
+              "permissionSuggestions": []
+            }
+          }
+        },
+        {
+          "wait": 800
+        },
+        {
+          "click": "cv-permission-banner >> text=FeedPoller"
+        },
+        {
+          "click": "cv-permission-banner >> text=HealthProbe"
+        }
+      ],
+      "clip": [
+        "#permission-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "chat_tool_permission_cancel",
+            "data": {
+              "toolUseId": "toolu_doc_ask2"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ask-preview",
+      "kind": "chat",
+      "file": "chat/ask-preview.png",
+      "session": "Fix retry",
+      "reload": true,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_tool_permission",
+            "data": {
+              "id": "toolu_doc_ask3",
+              "name": "AskUserQuestion",
+              "preview": "",
+              "input": {
+                "questions": [
+                  {
+                    "question": "Where should the back-off settings live?",
+                    "header": "Settings",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "label": "Constants",
+                        "description": "In RetryPolicy itself",
+                        "preview": "```csharp\npublic static class RetryPolicy\n{\n    private const int BaseDelayMs = 250;\n    private const int MaxAttempts = 3;\n}\n```"
+                      },
+                      {
+                        "label": "Options class",
+                        "description": "Bound from appsettings.json",
+                        "preview": "```csharp\npublic sealed class RetryOptions\n{\n    public int BaseDelayMs { get; init; } = 250;\n    public int MaxAttempts { get; init; } = 3;\n}\n```"
+                      },
+                      {
+                        "label": "Parameters",
+                        "description": "Passed by each caller",
+                        "preview": "```csharp\nawait RetryPolicy.SendWithRetryAsync(\n    client, request, maxAttempts: 5, baseDelay: TimeSpan.FromMilliseconds(250));\n```"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "parentToolUseId": null,
+              "needsPermission": true,
+              "permissionSuggestions": []
+            }
+          }
+        },
+        {
+          "wait": 800
+        },
+        {
+          "hover": "cv-permission-banner >> text=Options class"
+        },
+        {
+          "wait": 900
+        }
+      ],
+      "clip": [
+        "#permission-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "chat_tool_permission_cancel",
+            "data": {
+              "toolUseId": "toolu_doc_ask3"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ask-tabs",
+      "kind": "chat",
+      "file": "chat/ask-tabs.png",
+      "session": "Fix retry",
+      "reload": true,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_tool_permission",
+            "data": {
+              "id": "toolu_doc_ask4",
+              "name": "AskUserQuestion",
+              "preview": "",
+              "input": {
+                "questions": [
+                  {
+                    "question": "The telemetry uploader also bypasses the retry. What should I do with it?",
+                    "header": "Telemetry",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "label": "Leave it",
+                        "description": "Fire-and-forget: a retry adds load for data nobody waits on"
+                      },
+                      {
+                        "label": "Retry once",
+                        "description": "One attempt more, no back-off, then drop the batch"
+                      },
+                      {
+                        "label": "Use the policy",
+                        "description": "Same back-off and Retry-After as every other caller"
+                      }
+                    ]
+                  },
+                  {
+                    "question": "How many attempts by default?",
+                    "header": "Attempts",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "label": "3",
+                        "description": "About 1.75 s of waiting at worst"
+                      },
+                      {
+                        "label": "5",
+                        "description": "About 7.75 s at worst: fine for background jobs"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "parentToolUseId": null,
+              "needsPermission": true,
+              "permissionSuggestions": []
+            }
+          }
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": [
+        "#permission-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "chat_tool_permission_cancel",
+            "data": {
+              "toolUseId": "toolu_doc_ask4"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan-prompt",
+      "kind": "chat",
+      "file": "chat/plan-prompt.png",
+      "session": "Fix retry",
+      "reload": true,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_tool_permission",
+            "data": {
+              "id": "toolu_doc_plan",
+              "name": "ExitPlanMode",
+              "preview": "",
+              "input": {
+                "plan": "# Route the feed poller through the retry policy\n\n## Why\n`FeedPoller` calls `SendAsync` directly, so a 429 from the feed ends the poll at once.\n\n## Steps\n1. Replace the direct call in `src/Sync/FeedPoller.cs` with `RetryPolicy.SendWithRetryAsync`.\n2. Keep the `If-None-Match` header: the policy sends the request as it is.\n3. Add a test that answers 429 then 304, and checks the poller waits and returns.\n4. Leave `Uploader` alone, with a comment saying why.\n\n## Out of scope\n- Changing the back-off curve.\n- Telemetry retries."
+              },
+              "parentToolUseId": null,
+              "needsPermission": true,
+              "permissionSuggestions": []
+            }
+          }
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "clip": [
+        "#permission-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "chat_tool_permission_cancel",
+            "data": {
+              "toolUseId": "toolu_doc_plan"
+            }
+          }
+        }
+      ],
+      "height": 1400
+    },
+    {
+      "id": "remote-control",
+      "kind": "chat",
+      "file": "chat/remote-control.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_remote_control",
+            "data": {
+              "status": "connected",
+              "url": "https://claude.ai/code/session_01DocsExampleSession",
+              "detail": null,
+              "autoStarted": false
+            }
+          }
+        },
+        {
+          "wait": 1200
+        }
+      ],
+      "clip": [
+        "cv-remote-card >> nth=-1",
+        "#composer-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "chat_remote_control",
+            "data": {
+              "status": "disconnected",
+              "url": null,
+              "detail": null,
+              "autoStarted": false
+            }
+          }
+        }
+      ],
+      "reload": true
+    },
+    {
+      "id": "subagents-panel",
+      "kind": "chat",
+      "file": "chat/subagents-panel.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "host": {
+            "type": "subagent_started",
+            "data": {
+              "taskId": "task_doc_1",
+              "description": "Find direct SendAsync callers",
+              "taskType": "local_agent",
+              "toolUseId": null
+            }
+          }
+        },
+        {
+          "host": {
+            "type": "subagent_progress",
+            "data": {
+              "taskId": "task_doc_1",
+              "description": "Find direct SendAsync callers",
+              "lastToolName": "Grep",
+              "summary": null,
+              "toolUseId": null,
+              "usage": {
+                "totalTokens": 18400,
+                "toolUses": 3,
+                "durationMs": 42000
+              }
+            }
+          }
+        },
+        {
+          "host": {
+            "type": "subagent_started",
+            "data": {
+              "taskId": "task_doc_2",
+              "description": "Check the retry tests for flaky timing",
+              "taskType": "local_agent",
+              "toolUseId": null
+            }
+          }
+        },
+        {
+          "host": {
+            "type": "subagent_progress",
+            "data": {
+              "taskId": "task_doc_2",
+              "description": "Check the retry tests for flaky timing",
+              "lastToolName": "Read",
+              "summary": null,
+              "toolUseId": null,
+              "usage": {
+                "totalTokens": 26100,
+                "toolUses": 5,
+                "durationMs": 57000
+              }
+            }
+          }
+        },
+        {
+          "wait": 500
+        },
+        {
+          "click": "cv-subagent-chip >> nth=0"
+        },
+        {
+          "wait": 700
+        }
+      ],
+      "clip": [
+        "cv-subagent-chip div.popover",
+        "#composer-area"
+      ],
+      "after": [
+        {
+          "host": {
+            "type": "subagent_ended",
+            "data": {
+              "taskId": "task_doc_1",
+              "status": "completed"
+            }
+          }
+        },
+        {
+          "host": {
+            "type": "subagent_ended",
+            "data": {
+              "taskId": "task_doc_2",
+              "status": "completed"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "notice-rate-limit",
+      "kind": "chat",
+      "file": "chat/notice-rate-limit.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "host": {
+            "type": "chat_notice",
+            "data": {
+              "key": "doc-rate",
+              "severity": "warning",
+              "message": "You've used 76% of your weekly limit · resets in 3d",
+              "position": "composer",
+              "sticky": false
+            }
+          }
+        },
+        {
+          "wait": 600
+        }
+      ],
+      "clip": [
+        "cv-notice-stack",
+        "#composer-area"
+      ],
+      "padding": 0
+    },
+    {
+      "id": "thinking-row",
+      "kind": "chat",
+      "file": "chat/thinking-row.png",
+      "session": "Fix retry",
+      "reload": true,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "host": {
+            "type": "chat_thinking_delta",
+            "data": {
+              "uuid": "doc_th",
+              "text": "The poller sends a conditional GET with If-None-Match. RetryPolicy resends the same HttpRequestMessage, which .NET refuses to send twice, so the request has to be rebuilt on each attempt.",
+              "estimatedTokens": 88,
+              "parentToolUseId": null
+            }
+          }
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "host": {
+            "type": "chat_thinking_ended",
+            "data": {
+              "uuid": "doc_th",
+              "durationMs": 4000,
+              "parentToolUseId": null,
+              "redacted": false
+            }
+          }
+        },
+        {
+          "host": {
+            "type": "chat_assistant_text",
+            "data": {
+              "text": "One catch before I change the poller: `HttpRequestMessage` cannot be sent twice, so the policy has to take a factory, not the request.",
+              "parentToolUseId": null,
+              "uuid": "doc_ans",
+              "error": null,
+              "usage": null,
+              "timestamp": null
+            }
+          }
+        },
+        {
+          "wait": 600
+        },
+        {
+          "eval": "document.querySelector('#messages').scrollTop = 1e9"
+        }
+      ],
+      "clip": [
+        "cv-thinking >> nth=-1",
+        "cv-message >> nth=-1"
+      ],
+      "padding": 6
+    },
+    {
+      "id": "options-general",
+      "kind": "window",
+      "file": "options-general.png",
+      "title": "Opzioni",
+      "steps": [
+        {
+          "vsAsync": [
+            "-Command",
+            "Tools.Options",
+            "-Arguments",
+            "{423a8f52-17f3-3d30-9831-2f1334516534}"
+          ]
+        },
+        {
+          "wait": 4000
+        }
+      ],
+      "after": [
+        {
+          "close": "Opzioni"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "crop": {
+        "left": 305,
+        "top": 48,
+        "width": 1052,
+        "height": 184
+      },
+      "fromScreen": true
+    },
+    {
+      "id": "options-chat",
+      "kind": "window",
+      "file": "options-chat.png",
+      "title": "Opzioni",
+      "steps": [
+        {
+          "vsAsync": [
+            "-Command",
+            "Tools.Options",
+            "-Arguments",
+            "{8156eb88-ccbf-3c3e-add9-544eb93b61f0}"
+          ]
+        },
+        {
+          "wait": 4000
+        }
+      ],
+      "after": [
+        {
+          "close": "Opzioni"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "crop": {
+        "left": 305,
+        "top": 48,
+        "width": 1052,
+        "height": 642
+      },
+      "mask": [
+        {
+          "left": 818,
+          "top": 458,
+          "width": 536,
+          "height": 20
+        }
+      ],
+      "fromScreen": true
+    },
+    {
+      "id": "options-debug",
+      "kind": "window",
+      "file": "options-debug.png",
+      "title": "Opzioni",
+      "steps": [
+        {
+          "vsAsync": [
+            "-Command",
+            "Tools.Options",
+            "-Arguments",
+            "{37c9e598-0c6f-32ce-94ef-18a6f50e8e82}"
+          ]
+        },
+        {
+          "wait": 4000
+        }
+      ],
+      "after": [
+        {
+          "close": "Opzioni"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "crop": {
+        "left": 305,
+        "top": 48,
+        "width": 1052,
+        "height": 72
+      },
+      "fromScreen": true
+    },
+    {
+      "id": "options-profiles",
+      "kind": "window",
+      "file": "options-profiles.png",
+      "title": "Opzioni",
+      "steps": [
+        {
+          "vsAsync": [
+            "-Command",
+            "Tools.Options",
+            "-Arguments",
+            "{64af5219-4022-351b-ac0e-c32f547f1715}"
+          ]
+        },
+        {
+          "wait": 4000
+        }
+      ],
+      "after": [
+        {
+          "close": "Opzioni"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "crop": {
+        "left": 305,
+        "top": 48,
+        "width": 1052,
+        "height": 838
+      },
+      "fromScreen": true
+    },
+    {
+      "id": "options-prompts",
+      "kind": "window",
+      "file": "options-prompts.png",
+      "title": "Opzioni",
+      "steps": [
+        {
+          "vsAsync": [
+            "-Command",
+            "Tools.Options",
+            "-Arguments",
+            "{666e72ae-f84c-3fb8-8b9d-1b6f2feab04c}"
+          ]
+        },
+        {
+          "wait": 4000
+        }
+      ],
+      "after": [
+        {
+          "close": "Opzioni"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "crop": {
+        "left": 305,
+        "top": 48,
+        "width": 1052,
+        "height": 838
+      },
+      "fromScreen": true
+    },
+    {
+      "id": "statistics-document",
+      "kind": "window",
+      "file": "statistics-document.png",
+      "pane": "Statistics",
+      "steps": [
+        {
+          "vs": [
+            "-Raise",
+            "0x209"
+          ]
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "vs": [
+            "-Monitor",
+            "0",
+            "-Pane",
+            "Statistics",
+            "-PaneWidth",
+            "1600",
+            "-PaneHeight",
+            "1000"
+          ]
+        },
+        {
+          "wait": 2500
+        }
+      ],
+      "after": [
+        {
+          "vs": [
+            "-ClosePane",
+            "Statistics"
+          ]
+        },
+        {
+          "wait": 1000
+        }
+      ]
+    },
+    {
+      "id": "usage-document",
+      "kind": "window",
+      "file": "usage-document.png",
+      "pane": "Usage",
+      "steps": [
+        {
+          "vs": [
+            "-Raise",
+            "0x20A"
+          ]
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "vs": [
+            "-Monitor",
+            "0",
+            "-Pane",
+            "Usage",
+            "-PaneWidth",
+            "860",
+            "-PaneHeight",
+            "960"
+          ]
+        },
+        {
+          "wait": 2500
+        }
+      ],
+      "after": [
+        {
+          "vs": [
+            "-ClosePane",
+            "Usage"
+          ]
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "mask": [
+        {
+          "left": 500,
+          "width": 308,
+          "height": 24,
+          "color": "#242424",
+          "textColor": "#f5f5f5",
+          "fontSize": 15.5,
+          "top": 100,
+          "text": "you@example.com"
+        },
+        {
+          "left": 500,
+          "width": 308,
+          "height": 24,
+          "color": "#242424",
+          "textColor": "#f5f5f5",
+          "fontSize": 15.5,
+          "top": 125,
+          "text": "you@example.com's Organization"
+        }
+      ]
+    },
+    {
+      "id": "usage-context-document",
+      "kind": "window",
+      "file": "usage-context-document.png",
+      "pane": "Context usage",
+      "steps": [
+        {
+          "vs": [
+            "-Raise",
+            "0x20B"
+          ]
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "vs": [
+            "-Monitor",
+            "0",
+            "-Pane",
+            "Context usage",
+            "-PaneWidth",
+            "1100",
+            "-PaneHeight",
+            "1000"
+          ]
+        },
+        {
+          "wait": 2500
+        }
+      ],
+      "after": [
+        {
+          "vs": [
+            "-ClosePane",
+            "Context usage"
+          ]
+        },
+        {
+          "wait": 1000
+        }
+      ]
+    },
+    {
+      "id": "view-menu",
+      "kind": "window",
+      "file": "view-menu.png",
+      "menu": "Visualizza/cv4vs Agents",
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "id": "active-sessions-menu",
+      "kind": "window",
+      "file": "active-sessions-menu.png",
+      "menu": "Visualizza/cv4vs Agents/Active sessions",
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "id": "analytics-menu",
+      "kind": "window",
+      "file": "analytics-menu.png",
+      "menu": "Visualizza/cv4vs Agents/Analytics",
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "id": "developer-menu",
+      "kind": "window",
+      "file": "developer-menu.png",
+      "menu": "Visualizza/cv4vs Agents/Developer",
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "id": "help-menu",
+      "kind": "window",
+      "file": "help-menu.png",
+      "menu": "Visualizza/cv4vs Agents/Help  Feedback",
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "id": "context-chip",
+      "kind": "chat",
+      "file": "chat/context-chip.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "vs": [
+            "-Open",
+            "C:\\Temp\\RetryDemo\\src\\Net\\RetryPolicy.cs",
+            "-Lines",
+            "10-12"
+          ]
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "clip": [
+        "#composer-area"
+      ],
+      "padding": 0,
+      "after": [
+        {
+          "vs": [
+            "-ClosePane",
+            "RetryPolicy.cs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "readonly-diff",
+      "kind": "window",
+      "file": "chat/readonly-diff.png",
+      "pane": "Claude Code*",
+      "steps": [
+        {
+          "click": "cv-tool-row:has(.cv-tool-row-detail:has-text('RetryPolicy.cs +6')) .cv-diff-preview-wrap",
+          "opens": "Claude Code*"
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "vs": [
+            "-Monitor",
+            "0",
+            "-Pane",
+            "Claude Code*",
+            "-PaneWidth",
+            "1800",
+            "-PaneHeight",
+            "420"
+          ]
+        },
+        {
+          "wait": 2000
+        }
+      ],
+      "after": [
+        {
+          "vs": [
+            "-ClosePane",
+            "Claude Code*"
+          ]
+        },
+        {
+          "vs": [
+            "-ClosePane",
+            "RetryPolicy.cs"
+          ]
+        },
+        {
+          "wait": 1000
+        }
+      ]
+    },
+    {
+      "id": "session-history",
+      "kind": "window",
+      "file": "session-history.png",
+      "popup": true,
+      "steps": [
+        {
+          "command": "/resume"
+        },
+        {
+          "wait": 2500
+        }
+      ],
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 800
+        }
+      ]
+    },
+    {
+      "id": "pane-more-menu",
+      "kind": "window",
+      "file": "pane-more-menu.png",
+      "invoke": "BtnMore",
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "id": "pane-new-instance",
+      "kind": "window",
+      "file": "pane-new-instance.png",
+      "invoke": "BtnNewDropdown",
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "id": "pane-open-panes",
+      "kind": "window",
+      "file": "pane-open-panes.png",
+      "invoke": "BtnPanes",
+      "after": [
+        {
+          "vs": [
+            "-ClosePopups"
+          ]
+        },
+        {
+          "wait": 500
+        }
+      ]
+    },
+    {
+      "id": "pane-info",
+      "kind": "window",
+      "file": "pane-info.png",
+      "title": "Info",
+      "steps": [
+        {
+          "command": "/resume"
+        },
+        {
+          "vs": [
+            "-PickSession",
+            "Fix retry"
+          ]
+        },
+        {
+          "wait": 6000
+        },
+        {
+          "vs": [
+            "-Invoke",
+            "BtnMore"
+          ]
+        },
+        {
+          "vs": [
+            "-Invoke",
+            "Info"
+          ]
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "vs": [
+            "-Monitor",
+            "0"
+          ]
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "after": [
+        {
+          "close": "Info"
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "mask": [
+        {
+          "left": 180,
+          "width": 710,
+          "height": 19,
+          "color": "#383838",
+          "textColor": "#f2f2f2",
+          "fontSize": 15.4,
+          "fontFamily": "Consolas",
+          "align": "start",
+          "top": 106,
+          "text": "C:\\Users\\you\\.claude\\projects\\C--Temp-RetryDemo\\0a1b2c3d-4e5f-6789-abcd-ef0123456789.jsonl"
+        },
+        {
+          "left": 180,
+          "width": 710,
+          "height": 19,
+          "color": "#383838",
+          "textColor": "#f2f2f2",
+          "fontSize": 15.4,
+          "fontFamily": "Consolas",
+          "align": "start",
+          "top": 161,
+          "text": "C:\\Users\\you\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"
+        }
+      ]
+    },
+    {
+      "id": "glossary-tool-row",
+      "kind": "crop",
+      "file": "glossary/tool-row.png",
+      "from": "chat/tool-rows.png",
+      "crop": {
+        "left": 0,
+        "top": 5,
+        "width": 836,
+        "height": 195
+      }
+    },
+    {
+      "id": "glossary-chip",
+      "kind": "crop",
+      "file": "glossary/chip.png",
+      "from": "chat/context-chip.png",
+      "crop": {
+        "left": 86,
+        "top": 60,
+        "width": 190,
+        "height": 32
+      }
+    }
+  ]
+}

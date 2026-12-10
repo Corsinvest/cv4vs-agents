@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Net/Net.csproj" />
+    <Project Path="src/Sync/Sync.csproj" />
+    <Project Path="src/Telemetry/Telemetry.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Net.Tests/Net.Tests.csproj" />
+  </Folder>
+</Solution>
