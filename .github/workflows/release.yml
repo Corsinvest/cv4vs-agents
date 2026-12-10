@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+      # The Marketplace publish exchanges the job's OIDC token for a short-lived credential.
+      id-token: write
 
     steps:
       # Run by hand, the workflow starts on the default branch: check out the requested tag, or the
@@ -189,12 +191,15 @@ jobs:
       # from what the portal already showed, so keep the two in step: a field edited on the portal
       # and not here is reverted by the next release.
       #
-      # VS_MARKETPLACE_TOKEN is a Marketplace PAT with Acquire + Manage, scoped to all accessible
-      # organizations: a narrower scope authenticates and then fails on the upload.
+      # Trusted publishing, no stored token: Azure DevOps retired global PATs on 2026-12-01, and the
+      # Marketplace only accepted a PAT scoped to all accessible organizations, so a PAT now fails
+      # with VS30063. The publisher's Trusted Publishing policy (Marketplace, manage publisher)
+      # names this repository and release.yml, with no environment: rename the file or add an
+      # environment to the job and the exchange is refused.
       - name: Publish to the Marketplace
         if: steps.version.outputs.prerelease == 'false'
         uses: madskristensen/publish-marketplace@v2
         with:
           extension-file: src/Corsinvest.VisualStudio.Agents/bin/Release/Corsinvest.VisualStudio.Agents.vsix
           publish-manifest-file: vs-publish.json
-          personal-access-code: ${{ secrets.VS_MARKETPLACE_TOKEN }}
+          oidc: true
