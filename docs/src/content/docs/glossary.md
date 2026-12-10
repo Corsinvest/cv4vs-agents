@@ -35,15 +35,21 @@ How a tool call appears in the transcript: a collapsible row with what was asked
 what came back (**OUT**, or **ERR** on a failure). See
 [Tool rows](/cv4vs-agents/chat/conversation/#tool-rows).
 
+![A tool row, opened: the command under IN, the failure under ERR](../../../images/glossary/tool-row.png)
+
 ### Thinking
 
 The reasoning a model writes before it answers, shown as a closed row above the answer when the
 option is on. See [Thinking](/cv4vs-agents/chat/conversation/#thinking).
 
+![A thinking row above the answer](../../../images/chat/thinking-row.png)
+
 ### Sub-agent
 
 A separate Claude that the main one starts for a piece of work, with its own context, reporting
 back when done. See [Sub-agents](/cv4vs-agents/chat/sub-agents/).
+
+![The row of a sub-agent that has finished, with its report](../../../images/chat/agent-row.png)
 
 ## The chat pane
 
@@ -57,6 +63,8 @@ Chat and CLI: see [Two panes](/cv4vs-agents/two-panes/).
 The box at the bottom of a chat pane where you write a message, with its toolbar under it. See
 [The composer](/cv4vs-agents/chat/composer/).
 
+![The composer: the prompt, and its toolbar under it](../../../images/chat/context-chip.png)
+
 ### Chip
 
 A small rounded label for one item, often with an icon, which you can usually click. Chips on a
@@ -64,11 +72,15 @@ message show what was sent with it (the editor file and lines, images, attached 
 composer's toolbar they show what is going out or running, like the
 [context chip](/cv4vs-agents/ide-integration/#the-context-chip) for the editor file.
 
+![The context chip: the editor file and the selected lines](../../../images/glossary/chip.png)
+
 ### Notice
 
 A short message at the top of the chat or above the prompt, separate from the transcript: a
 turn that ended without an answer, a process that exited, a rate limit. See
 [Notices](/cv4vs-agents/chat/conversation/#notices).
+
+![A notice above the prompt: a rate-limit warning](../../../images/chat/notice-rate-limit.png)
 
 ### View mode
 
@@ -82,6 +94,8 @@ or none. See [View mode](/cv4vs-agents/chat/conversation/#view-mode).
 Everything the model reads on each turn: the conversation so far, the tool results, the system
 instructions and the files sent along. It has a limit, shown by the gauge in the composer. See
 [Context, usage & statistics](/cv4vs-agents/chat/context-and-usage/).
+
+![The gauge's popup: how full the context is](../../../images/chat/gauge-popup.png)
 
 ### Token
 
@@ -105,6 +119,8 @@ it lasts. See [The prompt cache](/cv4vs-agents/chat/context-and-usage/#the-promp
 
 How much Claude may do without asking you first, from asking for every edit to acting on its
 own. See [Permissions](/cv4vs-agents/chat/permissions/).
+
+![The permission modes, in the composer's list](../../../images/chat/permission-modes.png)
 
 ### Rewind
 

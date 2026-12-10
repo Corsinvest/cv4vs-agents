@@ -105,34 +105,30 @@ The file open in the editor is attached by itself, as a chip: see
 
 ## Model, effort and thinking
 
-The model button names the model and its effort level. Click it for the list (**Select a model**);
-models your account cannot use are listed greyed out. **Default** follows Claude Code's own
-recommendation. Under the list:
+The model button names the model and its effort level, and shows a small icon for each switch that
+is on: a rocket for **Ultracode**, a light bulb for **Thinking**, a rabbit for **Fast mode**. Its
+tooltip names them. Click it for the list (**Select a model**); models your account cannot use are
+listed greyed out. **Default** follows Claude Code's own recommendation. Under the list:
 
 - the **Effort** slider, with the levels the current model offers (Low, Medium, High, Extra high,
   Max);
 - **Ultracode**, where the model supports it: dynamic workflows on every task, for this session
-  only.
+  only;
+- **Thinking**: extended reasoning before answering, where the model supports it;
+- **Fast mode**: faster responses, where the model supports it. On a model that does not, the
+  switch is missing altogether.
 
-A model with no effort levels shows neither.
+A switch the current model does not offer is not shown, and a model with no effort levels shows no
+slider.
 
-![The model list, with the Effort slider and Ultracode under it](../../../../images/chat/model-list.png)
+![The model list, with Effort, Ultracode, Thinking and Fast mode under it](../../../../images/chat/model-list.png)
 
- Picking another model mid-conversation posts a
-*Switched to …* line in the transcript.
+Picking another model mid-conversation posts a *Switched to …* line in the transcript.
 
-Three more switches are **not** in the model list: they are in the `/` menu. Type `/` in the
-composer and scroll to the **Model** section, under Context:
-
-| Switch | What it does | Listed when |
-|---|---|---|
-| **Thinking** | extended reasoning before answering | the current model supports it |
-| **Fast mode** | faster responses | the current model supports it; on a model that does not, the entry is missing altogether |
-| **Switch models when a message is flagged** | switch model when safety flags a message, instead of pausing the session | always |
-
-The same section repeats **Switch model…**, **Effort** and **Ultracode**, and adds **Switch
-permission mode…**. So if you look for **Fast mode** and do not find it, it is not hidden somewhere
-else: the model you are on does not offer it.
+The same switches are in the `/` menu too, in the **Model** section under Context, with two more:
+**Switch models when a message is flagged** (switch model when safety flags a message, instead of
+pausing the session) and **Switch permission mode…**. So if you look for **Fast mode** and do not
+find it in either place, the model you are on does not offer it.
 
 Model, permission mode and interrupt change on the live process, never a restart.
 

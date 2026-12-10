@@ -70,6 +70,8 @@ When the plan's limits come into play a notice appears above the composer, in th
 - *You've used 82% of your weekly limit · resets in 3d*: a warning;
 - *Approaching weekly Opus limit*: a warning for one model's window.
 
+![A rate-limit warning above the composer, with the button that dismisses it](../../../../images/chat/notice-rate-limit.png)
+
 The windows it can name are the session limit, the weekly limit, the weekly Opus and Sonnet
 limits, and the usage credit limit. The notice clears by itself when the CLI reports the window
 allowed again.
