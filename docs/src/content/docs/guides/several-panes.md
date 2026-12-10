@@ -47,10 +47,10 @@ textarea, so you can answer immediately. The notice goes away when you click int
 Only chat panes notify: a CLI pane is a terminal, and nothing tells the extension when it is
 waiting.
 
-:::note
-The docked VS tab caption can't carry this state the way VS Code's editor title does (VS derives it
-from the window name), which is why the extension uses an InfoBar + OS toast instead.
-:::
+A chat pane that is working also says so on its tab: while a turn runs, or a background task it
+started is still going, the caption reads `● Chat 3 (Claude)`. The dot goes away when the pane stops
+to ask you something, since that is what the InfoBar is for, and when the work is done. It is only a
+mark on the tab: it does not call you, which is why the InfoBar and the notification exist.
 
 ## Panes follow the solution
 
