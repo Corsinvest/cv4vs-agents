@@ -24,6 +24,8 @@ vs.ps1 -FindPane 'Claude Code*'             # fails unless a window with that ca
 vs.ps1 -Open C:\Temp\RetryDemo\src\Net\RetryPolicy.cs -Lines 10-12  # open a file, select lines
 vs.ps1 -Menu 'Visualizza/cv4vs Agents'      # open a main-menu path through UI Automation
 vs.ps1 -Invoke BtnMore                      # press a control of the Exp by AutomationId, or a menu item by name
+vs.ps1 -Combo 'RangeCombo=All time'         # pick an item of a combo box, by AutomationId and text
+vs.ps1 -TreePath 'All/Claude*/C:/Temp/RetryDemo/Fix retry*'   # expand a tree down a path of labels, select the last
 vs.ps1 -ShotMenu out.png                    # the innermost open menu, from the screen
 vs.ps1 -Invoke BtnMore -ShotMenu out.png -Shadow 0,0,0   # a context menu: no shadow to trim
 vs.ps1 -ShotPopup out.png                   # the open WPF popup (Session History), from the screen
@@ -44,6 +46,8 @@ param(
     [string]$Open,
     [string]$Lines,
     [string]$Invoke,
+    [string]$Combo,
+    [string]$TreePath,
     [string]$Menu,
     [string]$ShotMenu,
     [string]$ShotPopup,
@@ -400,6 +404,58 @@ if ($Invoke) {
     $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     # A menu fades in: taken any sooner, it comes out empty.
     Start-Sleep -Milliseconds 1200
+}
+
+function Find-InExp($condition) {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $A = [System.Windows.Automation.AutomationElement]; $S = [System.Windows.Automation.TreeScope]
+    $A::RootElement.FindAll($S::Children, [System.Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $_.Current.ProcessId -eq $ProcessId } | ForEach-Object { $_.FindFirst($S::Descendants, $condition) } |
+        Where-Object { $_ } | Select-Object -First 1
+}
+
+if ($Combo) {
+    $id, $text = $Combo -split '=', 2
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $A = [System.Windows.Automation.AutomationElement]; $S = [System.Windows.Automation.TreeScope]
+    $box = Find-InExp (New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))
+    if (-not $box) { throw "No combo box '$id'." }
+    $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds 500
+    $item = $box.FindFirst($S::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $text)))
+    if (-not $item) { throw "No item '$text' in '$id'." }
+    $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+    Start-Sleep -Milliseconds 1500
+}
+
+if ($TreePath) {
+    # The rows' own names are their data type's: a row is told by the text it shows. Each level is
+    # expanded before the next is looked for, which is when the tree creates its rows.
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $A = [System.Windows.Automation.AutomationElement]; $S = [System.Windows.Automation.TreeScope]
+    $isItem = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::TreeItem)
+    $isText = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+    $scope = Find-InExp (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Tree))
+    if (-not $scope) { throw 'No tree is open.' }
+    $levels = $TreePath -split '/'
+    for ($n = 0; $n -lt $levels.Count; $n++) {
+        $row = $null
+        for ($t = 0; $t -lt 40 -and -not $row; $t++) {
+            $row = $scope.FindAll($S::Children, $isItem) |
+                Where-Object { (($_.FindAll($S::Children, $isText) | ForEach-Object { $_.Current.Name }) -join ' ') -like $levels[$n] } |
+                Select-Object -First 1
+            if (-not $row) { Start-Sleep -Milliseconds 250 }
+        }
+        if (-not $row) { throw "No row '$($levels[$n])' in the tree." }
+        if ($n -lt $levels.Count - 1) {
+            try { $row.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() } catch {}
+            Start-Sleep -Milliseconds 500
+        } else {
+            $row.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        }
+        $scope = $row
+    }
 }
 
 if ($Menu) {
