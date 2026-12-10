@@ -278,11 +278,14 @@ assistant([{"type": "text", "text":
 def save(title):
     os.makedirs(FOLDER, exist_ok=True)
     path = os.path.join(FOLDER, SESSION + ".jsonl")
+    # Compact, like the CLI writes it: the extension's statistics index matches "type":"assistant"
+    # literally and skips a line spaced any other way.
+    compact = dict(ensure_ascii=False, separators=(",", ":"))
     with io.open(path, "w", encoding="utf-8", newline="\n") as f:
         for r in lines:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            f.write(json.dumps(r, **compact) + "\n")
         f.write(json.dumps({"type": "custom-title", "sessionId": SESSION, "customTitle": title,
-                            "timestamp": ts()}, ensure_ascii=False) + "\n")
+                            "timestamp": ts()}, **compact) + "\n")
     # The file's time is the session's, or a list sorted by it would put the last one written first.
     when = datetime.datetime.fromisoformat(DAY + "T10:30:00+00:00").timestamp()
     os.utime(path, (when, when))

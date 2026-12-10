@@ -1309,13 +1309,28 @@
             "-Pane",
             "Context usage",
             "-PaneWidth",
-            "1100",
+            "1500",
             "-PaneHeight",
             "1000"
           ]
         },
         {
-          "wait": 2500
+          "wait": 2000
+        },
+        {
+          "vs": [
+            "-Combo",
+            "RangeCombo=All time"
+          ]
+        },
+        {
+          "vs": [
+            "-TreePath",
+            "All/Claude*/C:/Temp/RetryDemo/Fix retry*"
+          ]
+        },
+        {
+          "wait": 5000
         }
       ],
       "after": [
@@ -1327,6 +1342,19 @@
         },
         {
           "wait": 1000
+        }
+      ],
+      "mask": [
+        {
+          "left": 82,
+          "top": 284,
+          "width": 210,
+          "height": 20,
+          "color": "#282828",
+          "textColor": "#f0f0f0",
+          "fontSize": 15,
+          "align": "start",
+          "text": "Users\\you\\AppData\\Local\\Temp\\claude"
         }
       ]
     },
