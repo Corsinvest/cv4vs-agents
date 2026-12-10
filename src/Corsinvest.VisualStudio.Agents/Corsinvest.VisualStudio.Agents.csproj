@@ -263,6 +263,7 @@
     <Compile Include="Utils\AppConstants.cs" />
     <Compile Include="Utils\AppPaths.cs" />
     <Compile Include="Utils\BuildInfo.cs" />
+    <Compile Include="Utils\SemVer.cs" />
     <Compile Include="Utils\ClaudePaths.cs" />
     <Compile Include="Utils\ColorUtils.cs" />
     <Compile Include="Utils\PathHelpers.cs" />
@@ -286,6 +287,7 @@
     <Compile Include="Core\Panes\PaneControlBase.cs" />
     <Compile Include="Core\Client\ClaudeInstall.cs" />
     <Compile Include="Core\Client\ClaudeUpdate.cs" />
+    <Compile Include="Core\ExtensionUpdate.cs" />
     <Compile Include="Core\Client\ClientMessages.cs" />
     <Compile Include="Core\Client\ClientOptions.cs" />
     <Compile Include="Core\Client\ContextUsage.cs" />

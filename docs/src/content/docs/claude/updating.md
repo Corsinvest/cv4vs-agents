@@ -95,5 +95,7 @@ they are looking at different channels.
 
 The check runs each time a chat opens, until one of them has something to announce; from then on
 that Visual Studio session says no more. It asks the installed CLI for its version and the npm
-registry for the `latest` tag: the only network request the extension makes on its own. If the
-registry does not answer within five seconds, there is simply no notice.
+registry for the `latest` tag. If the registry does not answer within five seconds, there is simply
+no notice. The check runs in the background: the chat opens at the same speed with or without a
+network. The extension checks its own version the same way, against the Marketplace (see
+[Updates](/cv4vs-agents/getting-started/#updates)).

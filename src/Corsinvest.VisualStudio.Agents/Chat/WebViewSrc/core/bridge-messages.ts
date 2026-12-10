@@ -44,6 +44,7 @@ export const Msg = {
             cliTerminal: 'open_cli_terminal',
             sessionHistory: 'open_session_history',
             chatPane: 'open_chat_pane',
+            extensionUpdates: 'open_extension_updates',
         },
         plugins: {
             list: 'plugins_list',

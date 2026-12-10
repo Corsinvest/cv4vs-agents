@@ -762,6 +762,29 @@ public partial class ChatPaneControl : PaneControlBase
                 "Update",
                 BridgeMessages.FromWebView.Cli.UpdateInstall);
         });
+
+        // Its own task, not after the CLI's: each check waits up to five seconds, and neither
+        // notice should wait for the other's.
+        ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+        {
+            var update = await Core.ExtensionUpdate.CheckAsync();
+            if (update is null) { return; }
+
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            if (_disposed) { return; }
+            // Sticky for the same reason as the CLI's row. No progress rows after it: the install
+            // is VS's own, at exit, and nothing here can follow it.
+            _bridge?.Send(BridgeMessages.ToWebView.Chat.Notice, new Contracts.NoticeNotification
+            {
+                Key = "ext-update",
+                Severity = Contracts.NoticeVariantDto.Info,
+                Sticky = true,
+                Message = Core.ExtensionUpdate.AvailableChatMessage(update.Value.Latest, update.Value.Local),
+                Position = Contracts.NoticePositionDto.Top,
+                ActionLabel = "Update",
+                ActionMessage = BridgeMessages.FromWebView.Open.ExtensionUpdates,
+            });
+        });
     }
 
     /// <summary>The one row about the CLI's version: "is available", then "updating", then the
