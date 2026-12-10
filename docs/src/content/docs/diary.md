@@ -8,6 +8,28 @@ Days when something happened that was not in the plan. Newest first.
 
 ---
 
+## 16 November 2026: the saving that cost more
+
+I have always liked not wasting things. One call fewer, a refresh skipped when nobody is looking, a
+timer that sleeps when it is not needed: small cares nobody sees, but they are the difference
+between a tool that is light and one that weighs. This extension is full of them, and each one
+seemed obvious when I wrote it.
+
+Then a report came in: a minimized Visual Studio comes back on its own every minute, and puts itself
+in front of everything. I had never noticed, because I never minimize Visual Studio. Whoever wrote
+it had done the work I wish I always found: a script checking the window every 250 milliseconds,
+the exact time of each restore, what changed and what did not.
+
+The culprit was one of those savings. Once a minute the extension asks whether Visual Studio is in
+front, so that it does not refresh the usage bar when nobody is looking. The way it asked, though,
+readied the window to open a dialog, and a minimized window, to open a dialog, comes back up. To
+find out whether you were there, it called you.
+
+The fix was eight lines. To check it I ran the same test again, before and after.
+
+Sometimes saving costs more than what it saves. Here the saving was one refresh a minute. The price
+was the attention of someone who had chosen to be elsewhere.
+
 ## 8 October 2026: the statue is already in the marble
 
 Today I added nothing big. I spent the day on a border, on the colour of a message, on how a link
