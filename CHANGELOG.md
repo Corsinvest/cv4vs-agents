@@ -4,6 +4,40 @@ All notable changes to cv4vs Agents will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.17.0] - 2026-12-10
+
+The chat says when a newer version of the extension is on the Marketplace, and the composer offers
+the prompt Claude Code expects you to type next. The MCP tools set several startup projects and the
+solution's project dependencies. Every screenshot in the documentation has been retaken.
+
+### Added
+
+- **A notice when a newer extension is available.** The first chat of a Visual Studio session asks
+  the Marketplace for the latest version of the extension; when it is ahead of the one running, a
+  notice with an **Update** button opens Manage Extensions (the Marketplace page for a preview).
+- **The suggested next prompt in the composer.** After a turn Claude Code can predict what you will
+  ask next: the empty composer shows it in italics, and Tab puts it in the box without sending it.
+  Suggestions pause while the pane is hidden.
+- **Multiple startup projects** (issue #363). `solution_set_startup_projects` sets Visual Studio's
+  "Multiple startup projects", and `debug_start` then launches all of them;
+  `solution_get_startup_projects` reads them back in launch order.
+- **Project dependencies set in the solution** (issue #363). `solution_get_project_dependencies`,
+  `solution_set_project_dependencies`, `solution_add_project_dependency` and
+  `solution_remove_project_dependency`. The results tell a dependency set in the solution from one a
+  project reference implies, and only the first kind is ever changed. Unknown names, a project
+  depending on itself and cycles are refused before anything is written.
+
+### Changed
+
+- **The first chat of a session opens faster.** The check for a newer Claude Code ran
+  `claude --version` on Visual Studio's UI thread, which could hold the chat up for up to five
+  seconds. Both update checks now run in the background.
+- **The documentation's screenshots are new** (issue #362), taken from a demo solution in place of
+  the placeholders, and the [Glossary](https://corsinvest.github.io/cv4vs-agents/glossary/) shows
+  what each term looks like.
+- **A [security policy](https://github.com/Corsinvest/cv4vs-agents/blob/master/SECURITY.md)** says
+  how to report a vulnerability.
+
 ## [1.16.1] - 2026-11-24
 
 Visual Studio no longer freezes in the middle of a chat turn, and a chat no longer reports Claude
