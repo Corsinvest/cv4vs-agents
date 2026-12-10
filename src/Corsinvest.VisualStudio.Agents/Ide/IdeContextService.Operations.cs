@@ -398,6 +398,47 @@ internal sealed partial class IdeContextService
     }
 
     /// <summary><para>
+    /// Set several startup projects: the native "Multiple startup projects" setting, so F5 and
+    /// Ctrl+F5 launch all of them. Every name is resolved before anything is written; one unknown
+    /// name fails the call and leaves the setting as it was.
+    /// </para>
+    /// <para>
+    /// Every project passed gets the "Start" action. DTE has no API for the per-project action of
+    /// Solution Properties: a project in the array starts, one outside it does not.
+    /// </para></summary>
+    public async Task<(bool Ok, string[] StartupProjects, string Reason)> SetStartupProjectsAsync(IReadOnlyList<string> projectNames)
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
+        var sb = dte?.Solution?.SolutionBuild;
+        if (sb is null) { return (false, [], "No solution open."); }
+        if (projectNames is not { Count: > 0 }) { return (false, StartupProjectNames(dte, sb), "Pass at least one project name."); }
+
+        var unique = new List<string>();
+        foreach (var name in projectNames)
+        {
+            var proj = FindProjectDeep(dte, name, out var available);
+            if (proj is null)
+            {
+                return (false, StartupProjectNames(dte, sb), $"Project not found: {name}. Available: {string.Join(", ", available)}");
+            }
+            // Order kept: it is the launch order.
+            if (!unique.Contains(proj.UniqueName, StringComparer.OrdinalIgnoreCase)) { unique.Add(proj.UniqueName); }
+        }
+
+        try
+        {
+            sb.StartupProjects = unique.Cast<object>().ToArray();
+            return (true, StartupProjectNames(dte, sb), null);
+        }
+        catch (Exception ex)
+        {
+            OutputWindowLogger.Global.LogException("Ide.SetStartupProjectsAsync", ex);
+            return (false, StartupProjectNames(dte, sb), $"Could not set the startup projects: {ex.Message}");
+        }
+    }
+
+    /// <summary><para>
     /// Switch the active solution configuration (Debug, Release, …), the one an
     /// argument-less build compiles. Accepts either the bare name ("Release") or the name with its
     /// platform ("Release|Any CPU"); the bare form matches the first platform offered for it.
@@ -436,52 +477,63 @@ internal sealed partial class IdeContextService
     /// <summary>Report the active solution configuration and the ones that can be asked for.
     /// Reading this through a build would mean compiling the solution to learn a setting, and
     /// finding out what exists at all would mean sending a wrong name and reading the error.</summary>
-    public async Task<(bool Ok, string Configuration, string[] Available, string StartupProject, string Reason)> GetConfigurationAsync()
+    public async Task<(bool Ok, string Configuration, string[] Available, string StartupProject, string[] StartupProjects, string Reason)> GetConfigurationAsync()
     {
         await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
         var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
         var sb = dte?.Solution?.SolutionBuild;
-        if (sb == null) { return (false, null, [], null, "No solution open."); }
+        if (sb == null) { return (false, null, [], null, [], "No solution open."); }
 
         try
         {
             var names = CollectConfigurations(sb, null, out _);
-            return (true, ActiveConfigurationName(sb), [.. names], StartupProjectName(dte, sb), null);
+            var startup = StartupProjectNames(dte, sb);
+            return (true, ActiveConfigurationName(sb), [.. names], startup.Length == 1 ? startup[0] : null, startup, null);
         }
         catch (Exception ex)
         {
             OutputWindowLogger.Global.LogException("Ide.GetConfigurationAsync", ex);
-            return (false, null, [], null, $"Could not read the configuration: {ex.Message}");
+            return (false, null, [], null, [], $"Could not read the configuration: {ex.Message}");
         }
     }
 
-    /// <summary>The startup project's display name, or null when none is set, or when more than
-    /// one is, which is a multi-startup solution this cannot describe in one name.
+    /// <summary>The startup projects' display names, in the order VS holds them (the launch order,
+    /// so not re-sorted). Empty when none is set or the IDE won't say.
     /// <para>StartupProjects holds UNIQUE names ("src\App\App.csproj"), while the name every
     /// other tool takes and reports is the display one ("App"). Translating here keeps the pair
-    /// symmetric: what this returns is what solution_set_startup_project accepts.</para></summary>
-    private static string StartupProjectName(DTE dte, SolutionBuild sb)
+    /// symmetric: what this returns is what solution_set_startup_project(s) accepts.</para></summary>
+    private static string[] StartupProjectNames(DTE dte, SolutionBuild sb)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         try
         {
-            if (sb.StartupProjects is not Array arr || arr.Length != 1) { return null; }
-            var unique = arr.GetValue(0) as string;
-            if (string.IsNullOrEmpty(unique)) { return null; }
-
-            foreach (Project p in dte.Solution.Projects)
+            if (sb.StartupProjects is not Array arr) { return []; }
+            var names = new List<string>();
+            foreach (var item in arr)
             {
-                var found = FindByUniqueName(p, unique);
-                if (found != null) { return found.Name; }
+                if (item is not string unique || string.IsNullOrEmpty(unique)) { continue; }
+                // Known by the build but not found in the tree: better the unique name than nothing.
+                names.Add(DisplayNameOf(dte, unique) ?? unique);
             }
-            // Known by the build but not found in the tree: better the unique name than nothing.
-            return unique;
+            return [.. names];
         }
         catch (Exception ex)
         {
-            OutputWindowLogger.Global.Warn($"[ide] could not read the startup project: {ex.Message}");
-            return null;
+            OutputWindowLogger.Global.Warn($"[ide] could not read the startup projects: {ex.Message}");
+            return [];
         }
+    }
+
+    /// <summary>The display name of the project with this UniqueName, or null when the tree has
+    /// none. Must be called on the UI thread.</summary>
+    private static string DisplayNameOf(DTE dte, string unique)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        foreach (Project p in dte.Solution.Projects)
+        {
+            if (FindByUniqueName(p, unique) is { } found) { return found.Name; }
+        }
+        return null;
     }
 
     /// <summary>Depth-first match on UniqueName, descending solution folders: a project nested in
@@ -529,6 +581,297 @@ internal sealed partial class IdeContextService
             }
         }
         return names;
+    }
+
+    /// <summary>One project's build dependencies, by display name: <c>DependsOn</c> the ones set in
+    /// the solution, <c>Implied</c> the ones a project reference brings.</summary>
+    internal sealed record ProjectDependencies(string Name, string[] DependsOn, string[] Implied);
+
+    /// <summary><para>
+    /// The build dependencies of one project, or of every project when
+    /// <paramref name="projectName"/> is null, sorted by name, lists too.
+    /// </para>
+    /// <para>
+    /// <c>RequiredProjects</c> lists both kinds, so the split comes from the solution file: what is
+    /// written there is explicit, the rest is implied. A change made in the dialog and not saved yet
+    /// therefore reads as implied until the solution is saved.
+    /// </para></summary>
+    public async Task<(bool Ok, ProjectDependencies[] Projects, string Reason)> GetProjectDependenciesAsync(string projectName)
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
+        var sb = dte?.Solution?.SolutionBuild;
+        if (sb is null) { return (false, [], "No solution open."); }
+
+        try
+        {
+            var fromFile = SolutionDependencyFile.Read(dte.Solution.FullName);
+            if (string.IsNullOrEmpty(projectName))
+            {
+                var all = new List<ProjectDependencies>();
+                foreach (var p in AllProjects(dte))
+                {
+                    try
+                    {
+                        all.Add(ToResult(p.Name, SplitDependencies(sb, p, fromFile)));
+                    }
+                    catch (Exception ex)
+                    {
+                        OutputWindowLogger.Global.Warn($"[ide] no build dependencies for '{p.Name}', left out: {ex.Message}");
+                    }
+                }
+                return (true, [.. all.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)], null);
+            }
+
+            var proj = FindProjectDeep(dte, projectName, out var available);
+            return proj is null
+                ? (false, [], $"Project not found: {projectName}. Available: {string.Join(", ", available)}")
+                : (true, [ToResult(proj.Name, SplitDependencies(sb, proj, fromFile))], null);
+        }
+        catch (Exception ex)
+        {
+            OutputWindowLogger.Global.LogException("Ide.GetProjectDependenciesAsync", ex);
+            return (false, [], $"Could not read the project dependencies: {ex.Message}");
+        }
+    }
+
+    /// <summary><para>
+    /// Replace one project's explicit build dependencies with <paramref name="dependsOn"/> (empty
+    /// clears them), then save the solution: the setting lives in the solution file.
+    /// </para>
+    /// <para>
+    /// The implied ones are left alone: removing one through DTE only hides it until the solution
+    /// is reloaded (seen in the Exp instance), since the project reference that brings it is still
+    /// there. One asked for that is already implied is skipped and named in the reason.
+    /// </para>
+    /// <para>
+    /// Everything is checked before anything is written: every name resolves, the project does not
+    /// depend on itself, and the whole graph, implied edges included, has no cycle. A refusal
+    /// leaves the solution as it was.
+    /// </para></summary>
+    public async Task<(bool Ok, ProjectDependencies Project, string Reason)> SetProjectDependenciesAsync(string projectName, IReadOnlyList<string> dependsOn)
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
+        var sb = dte?.Solution?.SolutionBuild;
+        if (sb is null) { return (false, null, "No solution open."); }
+
+        var proj = FindProjectDeep(dte, projectName, out var available);
+        if (proj is null)
+        {
+            return (false, null, $"Project not found: {projectName}. Available: {string.Join(", ", available)}");
+        }
+
+        try
+        {
+            var split = SplitDependencies(sb, proj, SolutionDependencyFile.Read(dte.Solution.FullName));
+            var current = ToResult(proj.Name, split);
+            var wanted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var alreadyImplied = new List<string>();
+            foreach (var name in dependsOn ?? [])
+            {
+                var dep = FindProjectDeep(dte, name, out _);
+                if (dep is null)
+                {
+                    return (false, current, $"Project not found: {name}. Available: {string.Join(", ", available)}");
+                }
+                if (string.Equals(dep.UniqueName, proj.UniqueName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (false, current, $"A project cannot depend on itself: {proj.Name}.");
+                }
+                if (split.Implied.ContainsKey(dep.UniqueName)) { alreadyImplied.Add(dep.Name); continue; }
+                wanted[dep.UniqueName] = dep.Name;
+            }
+
+            // The graph by UniqueName (display names can repeat across folders), every edge counted
+            // whatever brings it, with this project's explicit edges swapped for the new list.
+            var edges = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
+            var display = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in AllProjects(dte))
+            {
+                try
+                {
+                    display[p.UniqueName] = p.Name;
+                    edges[p.UniqueName] = [.. RequiredOf(sb.BuildDependencies.Item(p.UniqueName)).Keys];
+                }
+                catch (Exception ex)
+                {
+                    OutputWindowLogger.Global.Warn($"[ide] no build dependencies for '{p.Name}', left out of the cycle check: {ex.Message}");
+                }
+            }
+            foreach (var kv in wanted) { display[kv.Key] = kv.Value; }
+            edges[proj.UniqueName] = [.. split.Implied.Keys, .. wanted.Keys];
+            var cycle = DependencyGraph.FindCycle(edges);
+            if (cycle.Count > 0)
+            {
+                var path = string.Join(" -> ", cycle.Select(u => display.TryGetValue(u, out var n) ? n : u));
+                return (false, current, $"That would create a cycle: {path}. Nothing was changed.");
+            }
+
+            var bd = sb.BuildDependencies.Item(proj.UniqueName);
+            foreach (var unique in split.Explicit.Keys.Where(u => !wanted.ContainsKey(u)).ToList()) { bd.RemoveProject(unique); }
+            foreach (var unique in wanted.Keys.Where(u => !split.Explicit.ContainsKey(u)).ToList()) { bd.AddProject(unique); }
+            dte.Solution.SaveAs(dte.Solution.FullName);
+
+            var after = ToResult(proj.Name, SplitDependencies(sb, proj, SolutionDependencyFile.Read(dte.Solution.FullName)));
+            var note = alreadyImplied.Count > 0
+                ? $"Already implied by a project reference, left as is: {string.Join(", ", alreadyImplied)}."
+                : null;
+            return (true, after, note);
+        }
+        catch (Exception ex)
+        {
+            OutputWindowLogger.Global.LogException("Ide.SetProjectDependenciesAsync", ex);
+            return (false, null, $"Could not set the project dependencies: {ex.Message}");
+        }
+    }
+
+    /// <summary>Add or remove one explicit build dependency, keeping the others: the current list
+    /// with one entry changed, handed to <see cref="SetProjectDependenciesAsync"/> so the checks
+    /// and the save are the same. Passed by UniqueName, which the lookup accepts, so two projects
+    /// sharing a display name cannot be confused.</summary>
+    public async Task<(bool Ok, ProjectDependencies Project, string Reason)> ChangeProjectDependencyAsync(string projectName, string dependencyName, bool add)
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        var dte = Package.GetGlobalService(typeof(DTE)) as DTE;
+        var sb = dte?.Solution?.SolutionBuild;
+        if (sb is null) { return (false, null, "No solution open."); }
+
+        var proj = FindProjectDeep(dte, projectName, out var available);
+        if (proj is null)
+        {
+            return (false, null, $"Project not found: {projectName}. Available: {string.Join(", ", available)}");
+        }
+
+        List<string> next;
+        try
+        {
+            var split = SplitDependencies(sb, proj, SolutionDependencyFile.Read(dte.Solution.FullName));
+            var current = ToResult(proj.Name, split);
+            var dep = FindProjectDeep(dte, dependencyName, out _);
+            if (dep is null)
+            {
+                return (false, current, $"Project not found: {dependencyName}. Available: {string.Join(", ", available)}");
+            }
+
+            if (add)
+            {
+                if (split.Explicit.ContainsKey(dep.UniqueName))
+                {
+                    return (true, current, $"{proj.Name} already depends on {dep.Name}, nothing changed.");
+                }
+                next = [.. split.Explicit.Keys, dep.UniqueName];
+            }
+            else
+            {
+                if (split.Implied.ContainsKey(dep.UniqueName))
+                {
+                    return (false, current, $"{proj.Name} depends on {dep.Name} through a project reference: only removing the reference drops it.");
+                }
+                if (!split.Explicit.ContainsKey(dep.UniqueName))
+                {
+                    return (true, current, $"{proj.Name} does not depend on {dep.Name}, nothing changed.");
+                }
+                next = [.. split.Explicit.Keys.Where(u => !string.Equals(u, dep.UniqueName, StringComparison.OrdinalIgnoreCase))];
+            }
+        }
+        catch (Exception ex)
+        {
+            OutputWindowLogger.Global.LogException("Ide.ChangeProjectDependencyAsync", ex);
+            return (false, null, $"Could not read the project dependencies: {ex.Message}");
+        }
+
+        return await SetProjectDependenciesAsync(proj.UniqueName, next);
+    }
+
+    /// <summary><para>
+    /// Every real project of the solution, from the tree. Must be called on the UI thread.
+    /// </para>
+    /// <para>
+    /// The tree rather than an enumeration of BuildDependencies: enumerated, the entries of
+    /// SDK-style projects came back with no Project (seen on a live IDE), and an entry that cannot
+    /// be named cannot be reported or checked for cycles.
+    /// </para></summary>
+    private static List<Project> AllProjects(DTE dte)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        var projects = new List<Project>();
+        foreach (Project p in dte.Solution.Projects) { CollectRealProjects(p, projects, 0); }
+        return projects;
+    }
+
+    /// <summary>The real projects under a node, descending solution folders, without the
+    /// Miscellaneous Files node. Must be called on the UI thread.</summary>
+    private static void CollectRealProjects(Project p, List<Project> into, int depth)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        if (p is null || depth > MaxProjectDepth) { return; }
+        if (p.Kind == SolutionFolderKind)
+        {
+            if (p.ProjectItems is null) { return; }
+            foreach (ProjectItem item in p.ProjectItems) { CollectRealProjects(item.SubProject, into, depth + 1); }
+            return;
+        }
+        if (!IsMiscellaneousFiles(p)) { into.Add(p); }
+    }
+
+    /// <summary>A project's required projects (UniqueName to display name), split into the ones
+    /// the solution file lists for it and the rest. Must be called on the UI thread.</summary>
+    private static (Dictionary<string, string> Explicit, Dictionary<string, string> Implied) SplitDependencies(
+        SolutionBuild sb, Project proj, Dictionary<string, HashSet<string>> fromFile)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        var explicitDeps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var implied = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var projPath = FullPathOf(proj);
+        var inFile = projPath is not null && fromFile.TryGetValue(projPath, out var set) ? set : null;
+        if (sb.BuildDependencies.Item(proj.UniqueName)?.RequiredProjects is Array arr)
+        {
+            foreach (var o in arr)
+            {
+                if (o is not Project rp || string.IsNullOrEmpty(rp.UniqueName)) { continue; }
+                var isExplicit = inFile is not null && FullPathOf(rp) is { } rpPath && inFile.Contains(rpPath);
+                (isExplicit ? explicitDeps : implied)[rp.UniqueName] = rp.Name;
+            }
+        }
+        return (explicitDeps, implied);
+    }
+
+    private static ProjectDependencies ToResult(string name, (Dictionary<string, string> Explicit, Dictionary<string, string> Implied) split) =>
+        new(name,
+            [.. split.Explicit.Values.OrderBy(n => n, StringComparer.OrdinalIgnoreCase)],
+            [.. split.Implied.Values.OrderBy(n => n, StringComparer.OrdinalIgnoreCase)]);
+
+    /// <summary>The project file's full path, normalised as the solution file parser makes it;
+    /// null when the project will not say (unloaded), which classifies it as implied, the side
+    /// that is never changed.</summary>
+    private static string FullPathOf(Project p)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        try
+        {
+            var full = p.FullName;
+            return string.IsNullOrEmpty(full) ? null : Path.GetFullPath(full);
+        }
+        catch (Exception ex)
+        {
+            OutputWindowLogger.Global.Warn($"[ide] no path for project '{p.Name}', its dependencies read as implied: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>A BuildDependency's required projects, UniqueName to display name. Must be called
+    /// on the UI thread.</summary>
+    private static Dictionary<string, string> RequiredOf(BuildDependency bd)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        var required = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (bd?.RequiredProjects is not Array arr) { return required; }
+        foreach (var o in arr)
+        {
+            if (o is Project rp && !string.IsNullOrEmpty(rp.UniqueName)) { required[rp.UniqueName] = rp.Name; }
+        }
+        return required;
     }
 
     /// <summary>Add an existing project file to the solution: Solution Explorer's "Add →

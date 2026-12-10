@@ -25,7 +25,8 @@ internal sealed class SetStartupProjectTool : McpTool<SetStartupProjectArgs>
     public override string Description =>
         "Set the solution's startup project, the one debug_start (F5) launches. Pass the " +
         "project name; returns ok plus the resolved startup project, or ok=false with " +
-        "the list of available projects if the name doesn't match.";
+        "the list of available projects if the name doesn't match. Replaces a multiple-startup " +
+        "setting with this one project; solution_set_startup_projects sets several.";
 
     public override bool Idempotent => true;
 

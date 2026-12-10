@@ -92,6 +92,10 @@ When the agent drives the session itself, this is the order the tools are built 
 For a program that is already running (a web server, a service), `debug_attach` takes the place of
 `debug_start`, and `debug_detach` always leaves it running afterwards.
 
+For several cooperating programs (an API, a web front end, a worker), `solution_set_startup_projects`
+sets Visual Studio's "Multiple startup projects", and `debug_start` then launches all of them under
+the debugger; `debug_list_debugged_processes` shows one process per project.
+
 ## When it never stops
 
 A breakpoint that is never hit is its own case, and two tools answer it. `debug_list_breakpoints`
