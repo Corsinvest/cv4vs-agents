@@ -21,7 +21,8 @@ internal sealed class GetConfigurationTool : McpTool<NoArgs>
         "what actually switches it. " +
         "Also reports startupProject (the one debug_start runs) under the name " +
         "solution_set_startup_project takes, so it can be read before changing it and put back " +
-        "after. null when none is set, or when several are.";
+        "after. null when none is set, or when several are: startupProjects lists them all, in " +
+        "launch order, under the names solution_set_startup_projects takes.";
 
     public override bool ReadOnly => true;
     public override bool Idempotent => true;
@@ -29,6 +30,6 @@ internal sealed class GetConfigurationTool : McpTool<NoArgs>
     protected override async Task<object> InvokeAsync(NoArgs args)
     {
         var r = await IdeContextService.Instance.GetConfigurationAsync();
-        return new { ok = r.Ok, configuration = r.Configuration, available = r.Available, startupProject = r.StartupProject, reason = r.Reason };
+        return new { ok = r.Ok, configuration = r.Configuration, available = r.Available, startupProject = r.StartupProject, startupProjects = r.StartupProjects, reason = r.Reason };
     }
 }

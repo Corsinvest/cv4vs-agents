@@ -62,6 +62,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xaml" />
     <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
     <!-- Community.VisualStudio.Toolkit ships its DLL only as <Content>
          (relies on VS's ProvideCodeBase at runtime). For compile-time
          (C# + XAML markup compiler) we add an explicit <Reference> via
@@ -147,6 +148,8 @@
     <Compile Include="Ide\IdeContextService.cs" />
     <Compile Include="Ide\IdeContextService.Operations.cs" />
     <Compile Include="Ide\IdeContextService.Common.cs" />
+    <Compile Include="Ide\DependencyGraph.cs" />
+    <Compile Include="Ide\SolutionDependencyFile.cs" />
     <Compile Include="Ide\EditorSelectionState.cs" />
     <Compile Include="Ide\SelectionGeometry.cs" />
     <Compile Include="Ide\IdeDiagnosticsTracker.cs" />
@@ -198,6 +201,12 @@
     <Compile Include="Mcp\Tools\Build\CleanSolutionTool.cs" />
     <Compile Include="Mcp\Tools\Build\CancelBuildTool.cs" />
     <Compile Include="Mcp\Tools\Solution\SetStartupProjectTool.cs" />
+    <Compile Include="Mcp\Tools\Solution\SetStartupProjectsTool.cs" />
+    <Compile Include="Mcp\Tools\Solution\GetProjectDependenciesTool.cs" />
+    <Compile Include="Mcp\Tools\Solution\SetProjectDependenciesTool.cs" />
+    <Compile Include="Mcp\Tools\Solution\AddProjectDependencyTool.cs" />
+    <Compile Include="Mcp\Tools\Solution\RemoveProjectDependencyTool.cs" />
+    <Compile Include="Mcp\Tools\Solution\GetStartupProjectsTool.cs" />
     <Compile Include="Mcp\Tools\Solution\AddProjectTool.cs" />
     <Compile Include="Mcp\Tools\Solution\RemoveProjectTool.cs" />
     <Compile Include="Mcp\Tools\Project\AddFileToProjectTool.cs" />

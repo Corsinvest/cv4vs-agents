@@ -237,6 +237,12 @@ internal sealed partial class McpServerHost
         yield return new Tools.CleanSolutionTool();
         yield return new Tools.CancelBuildTool();
         yield return new Tools.SetStartupProjectTool();
+        yield return new Tools.SetStartupProjectsTool();
+        yield return new Tools.GetProjectDependenciesTool();
+        yield return new Tools.SetProjectDependenciesTool();
+        yield return new Tools.AddProjectDependencyTool();
+        yield return new Tools.RemoveProjectDependencyTool();
+        yield return new Tools.GetStartupProjectsTool();
         yield return new Tools.SetConfigurationTool();
         yield return new Tools.GetConfigurationTool();
         yield return new Tools.WriteOutputTool();
