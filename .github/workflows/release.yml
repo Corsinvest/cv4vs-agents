@@ -201,7 +201,8 @@ jobs:
         # madskristensen/publish-marketplace@v2, inlined to pin VsixPublisher: the action always
         # downloads the latest Microsoft.VSSDK.BuildTools, and 18.13.1091 (2026-12-09) fails every
         # upload with VS30063 on a credential the token exchange has just issued. 18.12.1606
-        # published 1.16.1. Back to the action once a later version publishes again.
+        # published 1.16.1. Back to the action once a later version publishes again, or once it
+        # can pin one (madskristensen/publish-marketplace#4).
         shell: pwsh
         env:
           VSIX_FILE: src/Corsinvest.VisualStudio.Agents/bin/Release/Corsinvest.VisualStudio.Agents.vsix
