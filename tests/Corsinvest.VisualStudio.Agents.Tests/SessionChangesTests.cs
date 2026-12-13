@@ -31,6 +31,10 @@ public sealed class SessionChangesTests : IDisposable
     // Beside the copies and not under them: CopiesTaken counts everything under the root.
     private string KeptFolder => _baselinesRoot + "-kept";
 
+    /// <summary>A test that restarts holds the ledger of the run that ends, to await its write: closing a pane waits for it
+    /// a few seconds at most, which a loaded runner can exceed, and the next run would then find nothing to read.</summary>
+    private KeptLedger Ledger() => new(KeptFolder, OutputWindowLogger.Global);
+
     private SessionChanges Create(SessionFixture fx, Func<bool> checkpoints = null, int[] poll = null, Func<string, Task> prepare = null,
                                   KeptLedger kept = null)
         => new(fx.Paths, fx.WorkingDirectory, new SessionChangesOptions
@@ -39,7 +43,7 @@ public sealed class SessionChangesTests : IDisposable
             PollMilliseconds = poll ?? new[] { 0, 20, 40, 80 },
             PrepareFile = prepare,
             Baselines = new ChangeBaselines(_baselinesRoot, OutputWindowLogger.Global),
-            Kept = kept ?? new KeptLedger(KeptFolder, OutputWindowLogger.Global),
+            Kept = kept ?? Ledger(),
         }, OutputWindowLogger.Global);
 
     private static HookEdit Hook(SessionFixture fx, string file, string toolUseId, string agentId = null, string sessionId = null)
@@ -506,11 +510,13 @@ public sealed class SessionChangesTests : IDisposable
         fx.WriteWork("b.txt", "b\nclaude\n");
 
         // The first run of Visual Studio: both are listed, and the person keeps one.
-        using (var first = Create(fx))
+        var ledger = Ledger();
+        using (var first = Create(fx, kept: ledger))
         {
             first.BeginSession(fx.SessionId, resume: true);
             Assert.True(SpinWait.SpinUntil(() => first.Set.Count == 2, TimeSpan.FromSeconds(10)));
             await first.Actions.KeepAsync(Work(fx, "a.txt"));
+            await ledger.FlushAsync();
         }
 
         // The next run resumes the session: only the one that was not kept comes back.
@@ -536,7 +542,8 @@ public sealed class SessionChangesTests : IDisposable
         fx.WriteBackup("a@v1", "a\nb\n");
         fx.WriteWork("a.txt", "a\nB\nc\n");
 
-        using (var first = Create(fx))
+        var ledger = Ledger();
+        using (var first = Create(fx, kept: ledger))
         {
             first.BeginSession(fx.SessionId, resume: true);
             Assert.True(SpinWait.SpinUntil(() => first.Set.Count == 1, TimeSpan.FromSeconds(10)));
@@ -547,6 +554,7 @@ public sealed class SessionChangesTests : IDisposable
             Assert.NotNull(await first.ReplaceBaselineAsync(row.Path, row.Serial, Encoding.UTF8.GetBytes("a\nB\n")));
             Assert.NotNull(await first.ReplaceBaselineAsync(row.Path, row.Serial, Encoding.UTF8.GetBytes("a\nB\nc\n")));
             Assert.Empty(first.Set.Snapshot());
+            await ledger.FlushAsync();
         }
 
         // The next run compares the file with the CLI's copy, which it differs from: it is not listed again, because it was kept.
@@ -562,11 +570,13 @@ public sealed class SessionChangesTests : IDisposable
         using var fx = Transcript(Jsonl.FileHistoryDelta("a.txt", "a@v1", 1));
         fx.WriteBackup("a@v1", "a\n");
         fx.WriteWork("a.txt", "a\nclaude\n");
-        using (var first = Create(fx))
+        var ledger = Ledger();
+        using (var first = Create(fx, kept: ledger))
         {
             first.BeginSession(fx.SessionId, resume: true);
             Assert.True(SpinWait.SpinUntil(() => first.Set.Count == 1, TimeSpan.FromSeconds(10)));
             await first.Actions.KeepAsync(Work(fx, "a.txt"));
+            await ledger.FlushAsync();
         }
 
         // The next run resumes the session: the file is not listed, and the next edit of it is to be copied first.
