@@ -69,7 +69,7 @@ internal sealed partial class ClaudeClient : IClaudeClient
 
     /// <summary>The id the CLI serves the main loop with ("claude-opus-4-8[1m]"), as `system/init`
     /// last said it. Not <see cref="Model"/>: set_model writes the catalogue value there ("opus[1m]"),
-    /// and only this one is a key of `result.modelUsage`.</summary>
+    /// and only this one is a key of `result.modelUsage`. Null from a set_model to the next init.</summary>
     public string ServedModel { get; private set; }
     public string PermissionMode { get; private set; } = Client.PermissionMode.Default;
     public int? BridgeEpoch { get; private set; }
@@ -593,6 +593,9 @@ internal sealed partial class ClaudeClient : IClaudeClient
             throw;
         }
         Model = model;
+        // Unknown until the next init: modelUsage is cumulative, so keeping the old id would match
+        // the old model's entry for the rest of a turn switched in the middle.
+        ServedModel = null;
     }
 
     /// <summary>Same as SetModelAsync, and the echo matters more here: a selector left reading

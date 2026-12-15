@@ -358,8 +358,8 @@ public partial class ChatPaneControl
             // context-window limits. Ship both so the gauge has numerator AND
             // denominator from one message (no static table, no extra round-trip).
             // modelUsage is keyed by the served id and holds every model the process has used, not
-            // this turn's. A switch in the middle of a turn misses even ServedModel (the new id comes
-            // with the next init): ContextWindow 0 then tells the WebView to ask get_context_usage.
+            // this turn's. After a switch in the middle of a turn ServedModel is null until the next
+            // init: ContextWindow 0 then leaves the WebView on its previous value for one turn.
             var mu = e.ModelUsage;
             ModelUsage modelUsage = null;
             if (mu != null && !mu.TryGetValue(_client?.ServedModel ?? "", out modelUsage) && mu.Count == 1)
