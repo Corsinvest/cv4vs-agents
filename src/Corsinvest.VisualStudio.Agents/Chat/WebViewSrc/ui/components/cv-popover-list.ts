@@ -233,6 +233,11 @@ export class CvPopoverList extends LitElement {
             .row.selected .row-desc {
                 color: var(--colorNeutralForegroundOnBrand);
             }
+            /* A choice that removes a safeguard (bypassPermissions). Not on the active row: red on
+               the brand background is unreadable, and the row is already marked there. */
+            .row:not(.selected) .danger {
+                color: var(--colorPaletteRedForeground1);
+            }
             .row-check {
                 flex-shrink: 0;
                 display: flex;
