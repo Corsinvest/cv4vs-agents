@@ -11,7 +11,10 @@ import Code20Regular from '@fluentui/svg-icons/icons/code_20_regular.svg';
 // menu's own selection check it reads as a second checkbox saying the opposite.
 import ClipboardBulletListLtr20Regular from '@fluentui/svg-icons/icons/clipboard_bullet_list_ltr_20_regular.svg';
 import Flash20Regular from '@fluentui/svg-icons/icons/flash_20_regular.svg';
-import ShieldDismiss20Regular from '@fluentui/svg-icons/icons/shield_dismiss_20_regular.svg';
+// Fluent has no shield_off: this is its shield_20_regular with the slash of its `_off` icons,
+// the gap around the slash cut by a mask. A slash reads as "protection off"; the dismiss X
+// read as "close".
+import ShieldOff20Regular from './icons/shield_off_20_regular.svg';
 import { state as appState } from './state';
 import { resolveModelValue } from './ai-models';
 import { PERMISSION_MODE } from './types';
@@ -66,7 +69,7 @@ const PERMISSION_ITEMS: PermissionItem[] = [
         label: 'Bypass permissions',
         short: 'Bypass',
         description: 'Nothing is ever asked, including commands that can destroy data',
-        icon: ShieldDismiss20Regular,
+        icon: ShieldOff20Regular,
     },
 ];
 

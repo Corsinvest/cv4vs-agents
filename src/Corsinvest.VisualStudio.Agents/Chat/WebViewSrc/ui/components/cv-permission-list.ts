@@ -10,6 +10,7 @@ import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
 import { permissionItems, type PermissionItem } from '../../core/permission-modes';
 import type { PermissionMode } from '../../core/types';
+import { PERMISSION_MODE } from '../../core/types';
 import './cv-popover-list';
 import type { CvPopoverList } from './cv-popover-list';
 
@@ -94,18 +95,24 @@ export class CvPermissionList extends LitElement {
                 .header=${html`<span>Permission modes</span>
                     <span class="section-hint">⇧ + tab to switch</span>`}
                 emptyText="No modes"
-                .renderRow=${(it: PermissionItem) => html`
-                    <span class="row-icon">${unsafeHTML(it.icon)}</span>
-                    <span class="row-text">
-                        <span class="row-label">${it.label}</span>
-                        <span class="row-desc">${it.description}</span>
-                    </span>
-                    ${
-                        it.value === cur
-                            ? html`<span class="row-check">${unsafeHTML(Checkmark16Regular)}</span>`
-                            : nothing
-                    }
-                `}
+                .renderRow=${(it: PermissionItem) => {
+                    // Same red as the toolbar trigger when this mode is active.
+                    const danger = it.value === PERMISSION_MODE.bypassPermissions ? 'danger' : '';
+                    return html`
+                        <span class="row-icon ${danger}">${unsafeHTML(it.icon)}</span>
+                        <span class="row-text">
+                            <span class="row-label ${danger}">${it.label}</span>
+                            <span class="row-desc ${danger}">${it.description}</span>
+                        </span>
+                        ${
+                            it.value === cur
+                                ? html`<span class="row-check"
+                                      >${unsafeHTML(Checkmark16Regular)}</span
+                                  >`
+                                : nothing
+                        }
+                    `;
+                }}
                 @select=${(e: CustomEvent<{ item: PermissionItem }>) => this._pick(e.detail.item)}
             ></cv-popover-list>
         `;
