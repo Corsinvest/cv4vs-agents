@@ -66,6 +66,11 @@ internal sealed partial class ClaudeClient : IClaudeClient
     /// running session as it was, and the UI has to follow the process rather than the setting.</summary>
     public bool FileCheckpoints => _lastOptions?.FileCheckpoints ?? false;
     public string Model { get; private set; }
+
+    /// <summary>The id the CLI serves the main loop with ("claude-opus-4-8[1m]"), as `system/init`
+    /// last said it. Not <see cref="Model"/>: set_model writes the catalogue value there ("opus[1m]"),
+    /// and only this one is a key of `result.modelUsage`.</summary>
+    public string ServedModel { get; private set; }
     public string PermissionMode { get; private set; } = Client.PermissionMode.Default;
     public int? BridgeEpoch { get; private set; }
     public AccountInfo Account { get; private set; }

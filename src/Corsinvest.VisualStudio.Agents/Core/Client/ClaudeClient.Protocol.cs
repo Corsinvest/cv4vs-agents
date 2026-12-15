@@ -319,7 +319,7 @@ internal sealed partial class ClaudeClient
         }
 
         var model = obj.Val("model");
-        if (!string.IsNullOrEmpty(model)) { Model = model; }
+        if (!string.IsNullOrEmpty(model)) { Model = ServedModel = model; }
         // The first word the CLI says about the mode it is really in. It can differ from the one
         // asked for at launch (a mode the model doesn't support falls back to default), and the
         // selector must not keep showing the request.
@@ -365,7 +365,7 @@ internal sealed partial class ClaudeClient
                     if (!string.IsNullOrEmpty(fallback) && fallback != Model)
                     {
                         _log.Warn($"[client] model_refusal_fallback: {Model} → {fallback}");
-                        Model = fallback;
+                        Model = ServedModel = fallback;
                     }
                     break;
                 }

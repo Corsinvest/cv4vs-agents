@@ -35,6 +35,7 @@ import { applyHostKey } from './host-keys';
 import { installDebugApi } from './debug';
 import { installReveal } from './reveal';
 import { logger } from '../core/logger';
+import { fetchContextUsage } from '../core/lazy';
 import { initFluent, applyFluentTheme, applyFontScale } from './fluent';
 import { setVerbsConfig } from './components/cv-spinner';
 
@@ -257,6 +258,16 @@ function wireBridgeHandlers(): void {
         if (data?.contextWindow && data.contextWindow > 0) {
             state.contextWindow = data.contextWindow;
             state.maxOutputTokens = data.maxOutputTokens ?? 0;
+        } else if (data && !data.isError) {
+            // Unknown after a model switch in the middle of the turn: the previous value belongs
+            // to the old model, so ask the CLI for the current one's window.
+            fetchContextUsage()
+                .then((d) => {
+                    if (d?.maxTokens > 0) {
+                        state.contextWindow = d.maxTokens;
+                    }
+                })
+                .catch((err) => logger.warn('[gauge] get_context_usage after a turn failed', err));
         }
     });
     bridge.onNotification(Msg.toWebView.cli.exited, () => (state.isBusy = false));
