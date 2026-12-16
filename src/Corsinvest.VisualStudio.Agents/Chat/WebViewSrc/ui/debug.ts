@@ -181,6 +181,7 @@ interface Snapshot {
     /** Token usage against the window: a chat that compacted on its own explains itself here. */
     context: {
         window: number;
+        compactThreshold: number;
         used: number;
         pctOfWindow: string;
         cacheRead: number;
@@ -234,6 +235,7 @@ function snapshot(): Snapshot {
         },
         context: {
             window: win,
+            compactThreshold: state.compactThreshold,
             used,
             pctOfWindow: win ? `${((used / win) * 100).toFixed(1)}%` : 'n/a',
             cacheRead: u?.cacheReadTokens ?? 0,

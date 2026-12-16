@@ -9,7 +9,8 @@ import ChevronDown16Regular from '@fluentui/svg-icons/icons/chevron_down_16_regu
 import './cv-remote-card';
 import { bridge } from '../../core/bridge';
 import { Msg } from '../../core/bridge-messages';
-import { fetchSubagent, fetchContextUsage, fetchCompactSummary } from '../../core/lazy';
+import { fetchSubagent, fetchCompactSummary } from '../../core/lazy';
+import { refreshCompactPoint } from '../../core/compact-point';
 import { Transcript } from '../../core/transcript';
 import { clearMarkdownCache } from '../../core/markdown';
 import {
@@ -876,19 +877,9 @@ export class CvApp extends LitElement {
                         out.push({ kind: 'text', id: ++_entryIdSeq, role: 'status', text: note });
                     }
 
-                    // The context WINDOW (maxTokens) only ships in exchangeEnded (turn end), so on a
-                    // reload with no turn the gauge stays hidden (_window<=0). Ask the CLI on-demand:
-                    // get_context_usage returns maxTokens for the current model, provider-agnostic.
+                    // A reload of the page keeps the process, so no cli_started reads the window.
                     if (appState.contextWindow <= 0) {
-                        fetchContextUsage()
-                            .then((d) => {
-                                if (d?.maxTokens > 0) {
-                                    appState.contextWindow = d.maxTokens;
-                                }
-                            })
-                            .catch(() => {
-                                /* gauge just stays hidden until the first turn */
-                            });
+                        void refreshCompactPoint();
                     }
 
                     appState.loadingOlder = false;
