@@ -4,11 +4,11 @@
  */
 // Context-window arithmetic + model-label helpers. Model metadata (the catalogue, effort
 // levels, context window) is NOT stored here: it comes from the CLI at runtime
-// via `chat_models` and the result's modelUsage (see state.models /
-// state.contextWindow). No static model table. How a token count is WRITTEN is display, not
-// arithmetic: that lives in ui/helpers/format.
+// via `chat_models` and get_context_usage (see state.models / state.contextWindow). No static
+// model table. How a token count is WRITTEN is display, not arithmetic: that lives in
+// ui/helpers/format.
 
-import type { ContextUsageDto } from './types';
+import type { ContextUsageDto, GetContextUsageResponse } from './types';
 import { state as appState } from './state';
 
 /** Resolve a served model id to a catalogue `value`. The CLI reports the served id
@@ -152,18 +152,22 @@ export function contextPercent(u: ContextUsageDto): number {
     return Math.min(100, Math.max(0, (consumedTokens(u) / limit) * 100));
 }
 
-/** Buffer the CLI keeps free on top of the output reservation, so our gauge
- *  reaches 100% at the point the CLI actually auto-compacts. */
-const AUTO_COMPACT_RESERVE = 13_000;
+/** The CLI's window and auto-compact point from a get_context_usage answer. Taken as they come,
+ *  not derived from the model: the CLI can lower the window (an experiment caps a 1M model at
+ *  400k), and only it knows. Threshold 0 when auto-compact is off. */
+export function compactPointFrom(r: Partial<GetContextUsageResponse> | null | undefined): {
+    window: number;
+    threshold: number;
+} {
+    const window = r?.maxTokens ?? 0;
+    const threshold = r?.isAutoCompactEnabled ? (r.autoCompactThreshold ?? 0) : 0;
+    return { window: window > 0 ? window : 0, threshold: threshold > 0 ? threshold : 0 };
+}
 
-/** Usable window before auto-compaction: contextWindow − maxOutput − buffer.
- *  0 until the window is known. */
+/** Tokens the conversation can reach before the CLI compacts it: its threshold, or the whole
+ *  window when auto-compact is off. 0 until known. */
 export function autoCompactWindow(): number {
-    const limit = appState.contextWindow;
-    if (limit <= 0) {
-        return 0;
-    }
-    return Math.max(1, limit - appState.maxOutputTokens - AUTO_COMPACT_RESERVE);
+    return appState.compactThreshold > 0 ? appState.compactThreshold : appState.contextWindow;
 }
 
 /** Percent of the auto-compact window still free ("{n}% of context remaining

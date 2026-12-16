@@ -94,10 +94,12 @@ export interface AppState {
     // Model catalogue from the CLI (`chat_models`); drives the picker and the
     // effort slider. Includes disabled models. Empty until the first init.
     models: ModelInfoDto[];
-    // Current model's context window + max output, from the result's modelUsage.
-    // 0 until the first turn completes: the gauge stays hidden until then.
+    // The window the CLI works with and the point it auto-compacts at, both from
+    // get_context_usage (core/compact-point.ts): not the model's window from modelUsage, which
+    // knows nothing of a window the CLI lowers. 0 = not known yet; a threshold of 0 with a known
+    // window means auto-compact is off.
     contextWindow: number;
-    maxOutputTokens: number;
+    compactThreshold: number;
 
     // IDE context: driven by `ide_selection_changed` from the host.
     // `ideContextEnabled` is the eye-toggle on the badge: when false the
@@ -207,7 +209,7 @@ const _impl = new StoreImpl<AppState>({
     cacheCompactedMs: null,
     models: [],
     contextWindow: 0,
-    maxOutputTokens: 0,
+    compactThreshold: 0,
 
     ideContext: null,
     ideContextEnabled: true,

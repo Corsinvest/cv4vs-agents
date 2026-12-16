@@ -35,6 +35,7 @@ import { applyHostKey } from './host-keys';
 import { installDebugApi } from './debug';
 import { installReveal } from './reveal';
 import { logger } from '../core/logger';
+import { onProcessStarted, onTurnEnded, refreshCompactPoint } from '../core/compact-point';
 import { initFluent, applyFluentTheme, applyFontScale } from './fluent';
 import { setVerbsConfig } from './components/cv-spinner';
 
@@ -244,21 +245,22 @@ function wireBridgeHandlers(): void {
         if (data) {
             state.currentModel = data.model || null;
         }
+        // The window and the auto-compact point follow the model, and the CLI answers for the
+        // new one as soon as it has acked the switch.
+        void refreshCompactPoint();
     });
 
-    // Turn end: clear busy and capture the model's real context window/max output
-    // (the result carries them; 0 means unknown, so keep the previous value).
-    bridge.onNotification<ExchangeEndedNotification>(Msg.toWebView.chat.exchangeEnded, (data) => {
+    // Turn end: clear busy. The result's context window is the model's, not the CLI's: the
+    // gauge reads its own from get_context_usage (core/compact-point.ts).
+    bridge.onNotification<ExchangeEndedNotification>(Msg.toWebView.chat.exchangeEnded, () => {
         // Prompts still waiting are read now, in a turn the CLI starts by itself: the composer
         // must not read as idle in the gap between the two.
         pendingPrompts.onTurnProgress();
         pendingPrompts.turnEnded();
         state.isBusy = pendingPrompts.busy;
-        if (data?.contextWindow && data.contextWindow > 0) {
-            state.contextWindow = data.contextWindow;
-            state.maxOutputTokens = data.maxOutputTokens ?? 0;
-        }
+        onTurnEnded();
     });
+    bridge.onNotification(Msg.toWebView.cli.started, () => onProcessStarted());
     bridge.onNotification(Msg.toWebView.cli.exited, () => (state.isBusy = false));
 
     // Active editor file/selection for the context badge; empty filePath clears it.

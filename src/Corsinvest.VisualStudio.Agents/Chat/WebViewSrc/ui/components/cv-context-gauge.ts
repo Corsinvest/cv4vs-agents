@@ -178,6 +178,7 @@ export class CvContextGauge extends LitElement {
 
     @state() private _usage: ContextUsageDto | null = appState.contextUsage;
     @state() private _window = appState.contextWindow;
+    @state() private _threshold = appState.compactThreshold;
     @state() private _cacheAnchor = appState.cacheAnchorMs;
     @state() private _cacheCompacted = appState.cacheCompactedMs;
 
@@ -200,6 +201,9 @@ export class CvContextGauge extends LitElement {
         });
         this._subs.on('contextWindow', (v) => {
             this._window = v;
+        });
+        this._subs.on('compactThreshold', (v) => {
+            this._threshold = v;
         });
     }
 
@@ -266,6 +270,9 @@ export class CvContextGauge extends LitElement {
         const limit = appState.contextWindow;
         const remainingPct = known ? remainingPercent(u) : 100;
         const window = autoCompactWindow();
+        // A known window with no threshold: the CLI has auto-compact off, so the conversation can
+        // fill the whole window and there is no "before compact" to show.
+        const compactOff = limit > 0 && this._threshold <= 0;
 
         // The ring opens a menu: the reading at the top, then what you can do about it. Click, not
         // hover: the items are actions, and a hover panel above the ring would vanish as the
@@ -333,7 +340,7 @@ export class CvContextGauge extends LitElement {
                         <div class="reading-head">
                             ${
                                 known
-                                    ? `${remainingPct.toFixed(0)}% of context remaining until auto-compact`
+                                    ? `${remainingPct.toFixed(0)}% of context remaining${compactOff ? '' : ' until auto-compact'}`
                                     : 'Context usage is reported after the first reply'
                             }
                         </div>
@@ -346,7 +353,7 @@ export class CvContextGauge extends LitElement {
                         ></fluent-progress-bar>
                         <div class="bar-legend">
                             <span>${formatTokens(used)} used</span>
-                            <span>${formatTokens(window)} before compact</span>
+                            ${compactOff ? nothing : html`<span>${formatTokens(window)} before compact</span>`}
                             <span>${formatTokens(limit)} total</span>
                         </div>
                     </div>
