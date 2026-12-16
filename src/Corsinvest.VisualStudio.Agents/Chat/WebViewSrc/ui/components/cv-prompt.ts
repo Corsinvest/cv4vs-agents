@@ -246,6 +246,9 @@ export class CvPrompt extends LitElement implements CommandHost {
                 padding-inline-end: 6px;
             }
             #input {
+                /* Block, not the textarea's inline-block: inside #input-wrap the baseline would
+                   leave the descender gap below it and grow the field. */
+                display: block;
                 width: 100%;
                 /* base.css's global box-sizing:border-box doesn't cross the shadow
                  * boundary; set it here so the padding stays inside min-height (else
@@ -264,11 +267,60 @@ export class CvPrompt extends LitElement implements CommandHost {
                 overflow-y: auto;
                 outline: none;
             }
+            /* What the empty field says is drawn by #ghost, which can hold a key cap a placeholder
+               can't. The placeholder keeps the text for screen readers and for :placeholder-shown,
+               which is what hides the ghost on the first key typed. */
             #input::placeholder {
-                color: var(--colorNeutralForeground3);
+                color: transparent;
             }
-            #input.has-suggestion::placeholder {
+            #input-wrap {
+                position: relative;
+                flex: 1;
+                min-width: 0;
+            }
+            #ghost {
+                position: absolute;
+                inset: 0;
+                padding: 8px 10px;
+                overflow: hidden;
+                pointer-events: none;
+                /* Not pre-wrap: the template's line break and indent before the text would show
+                   as a blank first line. */
+                white-space: normal;
+                overflow-wrap: break-word;
+                color: var(--colorNeutralForeground3);
+                font-family: var(--fontFamilyBase);
+                font-size: var(--fontSizeBase300);
+                line-height: var(--lineHeightBase300);
+            }
+            /* Italic for a suggestion only: it is text Claude proposes, the busy hint is not. */
+            #ghost.suggestion {
                 font-style: italic;
+            }
+            #input:not(:placeholder-shown) + #ghost {
+                display: none;
+            }
+            /* A key cap: fill and border mixed from the text colour, so it reads in any theme
+               without a token of its own; the thicker bottom edge is what says "key". */
+            #ghost kbd {
+                display: inline-block;
+                box-sizing: border-box;
+                min-width: 20px;
+                padding: 0 5px;
+                margin: 0 1px;
+                line-height: 18px;
+                vertical-align: 1px;
+                text-align: center;
+                /* Monospace at the text's own size: a lone '@' or '/' smaller than that is
+                   unreadable. */
+                font-family: var(--fontFamilyMonospace);
+                font-size: var(--fontSizeBase200);
+                font-style: normal;
+                color: var(--colorNeutralForeground1);
+                background: color-mix(in srgb, currentColor 10%, transparent);
+                border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+                border-bottom-width: 2px;
+                border-radius: var(--borderRadiusMedium);
             }
             /* Outside the field and with no chrome of its own: these settings outlive the message,
                so nothing should tie them to it. */
@@ -1054,7 +1106,7 @@ export class CvPrompt extends LitElement implements CommandHost {
         ) {
             this._historyOnArrow(e.key === 'ArrowUp' ? -1 : 1);
         }
-        // Tab takes the suggestion the placeholder is showing, without sending it.
+        // Tab takes the suggestion #ghost is showing, without sending it.
         if (
             e.key === 'Tab' &&
             !e.shiftKey &&
@@ -1897,30 +1949,51 @@ export class CvPrompt extends LitElement implements CommandHost {
                 <div id="field">
                     ${this._renderChips()}
                     <div id="input-line">
-                        <textarea
-                            id="input"
-                            spellcheck=${appState.ui.spellCheckComposer ? 'true' : 'false'}
-                            class=${!this._isBusy && this._suggestion ? 'has-suggestion' : ''}
-                            placeholder=${
-                                !this._isBusy && this._suggestion
-                                    ? this._suggestion
-                                    : this._isBusy
-                                      ? // VS Code's own wording while a turn runs, plus the one key
-                                        // nothing else on screen names.
-                                        'Queue another message…  ·  Esc to stop'
-                                      : // @ and / are the two things nobody discovers on their own, so they
-                                        // lead; the send key follows because it's configurable (Ctrl+Enter).
-                                        `Send a message…  @ for files, / for commands  ·  ${
-                                            appState.ui.useCtrlEnterToSend ? 'Ctrl+Enter' : 'Enter'
-                                        } to send`
+                        <div id="input-wrap">
+                            <textarea
+                                id="input"
+                                spellcheck=${appState.ui.spellCheckComposer ? 'true' : 'false'}
+                                placeholder=${
+                                    !this._isBusy && this._suggestion
+                                        ? this._suggestion
+                                        : this._isBusy
+                                          ? // VS Code's own wording while a turn runs, plus the one key
+                                            // nothing else on screen names.
+                                            'Queue another message…  Esc to stop'
+                                          : // @ and / are the two things nobody discovers on their own, so they
+                                            // lead; the send key follows because it's configurable (Ctrl+Enter).
+                                            `Send a message…  @ for files, / for commands, ${
+                                                appState.ui.useCtrlEnterToSend
+                                                    ? 'Ctrl+Enter'
+                                                    : 'Enter'
+                                            } to send`
+                                }
+                                rows="1"
+                                aria-label="Prompt"
+                                @input=${this._onInput}
+                                @keydown=${this._onKeyDown}
+                                @paste=${this._onPaste}
+                                @blur=${this._onTextareaBlur}
+                            ></textarea>
+                            ${
+                                this._isBusy
+                                    ? html`<div id="ghost" aria-hidden="true">
+                                          Queue another message… <kbd>Esc</kbd> to stop
+                                      </div>`
+                                    : this._suggestion
+                                      ? html`<div id="ghost" class="suggestion" aria-hidden="true">
+                                            ${this._suggestion} <kbd>Tab</kbd>
+                                        </div>`
+                                      : html`<div id="ghost" aria-hidden="true">
+                                            Send a message… <kbd>@</kbd> for files, <kbd>/</kbd> for
+                                            commands,
+                                            <kbd
+                                                >${appState.ui.useCtrlEnterToSend ? 'Ctrl+Enter' : 'Enter'}</kbd
+                                            >
+                                            to send
+                                        </div>`
                             }
-                            rows="1"
-                            aria-label="Prompt"
-                            @input=${this._onInput}
-                            @keydown=${this._onKeyDown}
-                            @paste=${this._onPaste}
-                            @blur=${this._onTextareaBlur}
-                        ></textarea>
+                        </div>
                         <fluent-button
                             id="send"
                             class=${this._isBusy ? 'is-busy' : ''}
