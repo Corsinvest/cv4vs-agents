@@ -909,24 +909,6 @@ internal sealed partial class ClaudeClient : IClaudeClient
                 Utilization = info.Val<double?>("utilization", null),
             };
 
-    /// <summary>Maps `result.modelUsage` (an object keyed by model id) onto its typed form. These
-    /// keys are camelCase, unlike the snake_case of `message.usage`: the wire is inconsistent by
-    /// design, so don't reuse one reader for both.</summary>
-    internal static IReadOnlyDictionary<string, ModelUsage> ParseModelUsage(JObject modelUsage)
-        => modelUsage?.Properties()
-            .Where(p => p.Value is JObject)
-            .ToDictionary(p => p.Name, p => new ModelUsage
-            {
-                InputTokens = ((JObject)p.Value).Val("inputTokens", 0),
-                OutputTokens = ((JObject)p.Value).Val("outputTokens", 0),
-                CacheReadInputTokens = ((JObject)p.Value).Val("cacheReadInputTokens", 0),
-                CacheCreationInputTokens = ((JObject)p.Value).Val("cacheCreationInputTokens", 0),
-                WebSearchRequests = ((JObject)p.Value).Val("webSearchRequests", 0),
-                CostUsd = ((JObject)p.Value).Val("costUSD", 0d),
-                ContextWindow = ((JObject)p.Value).Val("contextWindow", 0),
-                MaxOutputTokens = ((JObject)p.Value).Val("maxOutputTokens", 0),
-            });
-
     /// <summary>Maps the wire rows of a model catalogue onto <see cref="ModelInfo"/>. The capability
     /// flags are absent (not false) when unsupported: the CLI omits them, so every one defaults off.</summary>
     private static IReadOnlyList<ModelInfo> ParseModels(JArray models)

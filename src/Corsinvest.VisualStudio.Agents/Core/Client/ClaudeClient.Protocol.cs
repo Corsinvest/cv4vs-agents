@@ -506,7 +506,6 @@ internal sealed partial class ClaudeClient
                 ? (double?)obj.Val<double>("total_cost_usd", 0) : null,
             StopReason = obj.Val("stop_reason"),
             Usage = obj["usage"] as JObject,
-            ModelUsage = ParseModelUsage(obj["modelUsage"] as JObject),
             ErrorText = ResultErrorText(obj, subtype),
             TerminalReason = obj.Val("terminal_reason", ""),
         });

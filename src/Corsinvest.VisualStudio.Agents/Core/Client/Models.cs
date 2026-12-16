@@ -49,22 +49,6 @@ public sealed class SpinnerVerbs
     public string[] Verbs { get; set; } = [];
 }
 
-/// <summary>Per-model totals of a finished turn (`result.modelUsage`, keyed by model id). Cost is
-/// the CLI's own figure: we never compute it, so a provider with its own pricing stays correct.
-/// NOT the same shape as `message.usage`, which is snake_case and carries the four token counts
-/// only: the wire is inconsistent here on purpose, so the two do not share a type.</summary>
-public sealed class ModelUsage
-{
-    public int InputTokens { get; set; }
-    public int OutputTokens { get; set; }
-    public int CacheReadInputTokens { get; set; }
-    public int CacheCreationInputTokens { get; set; }
-    public int WebSearchRequests { get; set; }
-    public double CostUsd { get; set; }
-    public int ContextWindow { get; set; }
-    public int MaxOutputTokens { get; set; }
-}
-
 /// <summary>Subscription rate-limit state (`rate_limit_event`). Only claude.ai plans emit it:
 /// an API-key or 3P provider session never sees one.</summary>
 public sealed class RateLimitInfo

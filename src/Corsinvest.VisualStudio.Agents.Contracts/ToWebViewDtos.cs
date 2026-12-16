@@ -786,17 +786,15 @@ public class IdeContextNotification
     public int EndLine { get; set; }
 }
 
-/// <summary>Turn finished (chat_exchange_ended): cost/duration for the result line,
-/// plus the model's real context window / max output (0 = unknown, keep previous).
-/// usage is null when the result carried none.</summary>
+/// <summary>Turn finished (chat_exchange_ended): cost/duration for the result line.
+/// usage is null when the result carried none. No context window: the gauge reads the CLI's own
+/// from get_context_usage, which knows when the CLI lowers it.</summary>
 public class ExchangeEndedNotification
 {
     public double CostUsd { get; set; }
     public long DurationMs { get; set; }
     public bool IsError { get; set; }
     public ContextUsageDto Usage { get; set; }
-    public long ContextWindow { get; set; }
-    public long MaxOutputTokens { get; set; }
 
     /// <summary>Why the turn failed (only with IsError): the CLI's own message. May be empty
     /// even on a failure: the label below is what always identifies the cause.</summary>

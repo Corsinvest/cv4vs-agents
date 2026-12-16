@@ -10,8 +10,6 @@ export interface ExchangeEndedNotification {
     durationMs: number;
     isError: boolean;
     usage: ContextUsageDto | null;
-    contextWindow: number;
-    maxOutputTokens: number;
     errorText: string;
     errorKind: string;
 }
