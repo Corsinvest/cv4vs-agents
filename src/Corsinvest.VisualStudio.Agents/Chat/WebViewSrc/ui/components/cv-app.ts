@@ -161,6 +161,9 @@ export class CvApp extends LitElement {
     @query('#messages') private _messagesEl!: HTMLDivElement;
     /** Whether the "jump to the latest" button is showing; see _updateJump for the hysteresis. */
     @state() private _showJump = false;
+    /** Content landed below while the jump button was showing: it gets a dot until the user is
+     *  back at the bottom. */
+    @state() private _unseen = false;
     private _jumpRaf = 0;
     @query('#system-notices') private _systemNotices!: CvNoticeStack | null;
 
@@ -474,6 +477,8 @@ export class CvApp extends LitElement {
                         this._mutate(() => this._transcript.appendText(streamingId, delta));
                         if (atBottom) {
                             queueMicrotask(() => this._scrollToBottomNow());
+                        } else {
+                            this._markUnseen();
                         }
                     }
                 },
@@ -1372,10 +1377,18 @@ export class CvApp extends LitElement {
                     return;
                 }
                 this._mutate(() => this._transcript.appendChild(parentId, entry, CvApp._childKey));
+                this._markUnseen();
                 return;
             }
         }
         this._mutate(() => this._transcript.append(entry));
+        this._markUnseen();
+    }
+
+    private _markUnseen(): void {
+        if (this._showJump) {
+            this._unseen = true;
+        }
     }
 
     /** Expand/collapse a nested Agent box (CustomEvent from cv-tool-row). */
@@ -1828,6 +1841,7 @@ export class CvApp extends LitElement {
             this._showJump = true;
         } else if (this._showJump && distance < 120) {
             this._showJump = false;
+            this._unseen = false;
         }
     }
 
@@ -2391,6 +2405,7 @@ export class CvApp extends LitElement {
                     data-tip="Jump to the latest"
                     aria-label="Jump to the latest"
                     ?hidden=${!this._showJump}
+                    ?data-unseen=${this._unseen}
                     @click=${(): void => this._scrollToBottom()}
                 >
                     ${unsafeHTML(ChevronDown16Regular)}
