@@ -31,7 +31,13 @@ if (!port) {
     }
 }
 
-const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+// The file outlives the browser that wrote it, so a closed Exp leaves a port nobody listens on.
+const pages = await fetch(`http://127.0.0.1:${port}/json/list`)
+    .then((r) => r.json())
+    .catch(() => {
+        console.error(`nothing listens on port ${port}: the Exp or its chat is closed.`);
+        process.exit(1);
+    });
 const page = pages.find(
     (t) => t.type === 'page' && t.url.includes('cv4vs.invalid') && (!process.env.CDP_PAGE || t.title.includes(process.env.CDP_PAGE)),
 );
