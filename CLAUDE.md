@@ -66,6 +66,18 @@ XAML `x:Class`, `.vsct` ids and the manifest fail at *runtime*, not compile time
 `release.yml`, `--no-build` against the DLL it just built), so a red suite fails the PR, but only
 there if you skipped the local run.
 
+**The Exp chat can be driven without hands.** Under a debugger (F5, or `debug_start` from the
+IDE tools) `WebViewBridge` opens the WebView's DevTools on a free port, written to
+`%LOCALAPPDATA%\Corsinvest\cv4vs-agents\WebView2-Exp\EBWebView\DevToolsActivePort`, and
+[tools/webview-cdp/cdp.mjs](tools/webview-cdp/cdp.mjs) evaluates JavaScript in the chat page:
+`cv.dump()` for the state, `document.querySelector('cv-prompt').setComposerTextAndSubmit(...)` to
+send a prompt the way the composer does. The page exists only once a chat is open in the Exp.
+Never `location.reload()` it: the host pushes `ui_init` once, so a reloaded page stays
+uninitialized until the chat is closed and reopened. The Exp gets its own WebView2 profile
+(`WebView2-Exp`, from `/rootsuffix`): WebView2 refuses an environment whose arguments differ from
+those of a browser already holding the folder, so sharing it with a normal instance's open chat
+would hang the Exp in "Initializing".
+
 `tests/LangMatrix` is not a test project: five throwaway libraries the solution loads but never
 builds, so the `nav_*` tools can be pointed at a real file in each language.
 

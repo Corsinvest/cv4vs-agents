@@ -48,9 +48,15 @@ internal sealed partial class WebViewBridge(Microsoft.Web.WebView2.Wpf.WebView2C
             Directory.CreateDirectory(AppPaths.WebView2Folder);
             EnsureVsLoaderPath();
 
+            // With a debugger attached (F5), DevTools listen on a free port, written to
+            // <WebView2Folder>\EBWebView\DevToolsActivePort, so the page can be driven from outside.
+            var options = System.Diagnostics.Debugger.IsAttached
+                ? new CoreWebView2EnvironmentOptions("--remote-debugging-port=0")
+                : null;
+
             // Initialize CoreWebView2 with our own user-data folder. Required
             // before touching any CoreWebView2 member below.
-            var env = await CoreWebView2Environment.CreateAsync(null, AppPaths.WebView2Folder);
+            var env = await CoreWebView2Environment.CreateAsync(null, AppPaths.WebView2Folder, options);
 
             // WebView2 defaults to an opaque WHITE background before the first paint, which flashes
             // as a blank block until the bundle renders. Setting it on the control alone is too

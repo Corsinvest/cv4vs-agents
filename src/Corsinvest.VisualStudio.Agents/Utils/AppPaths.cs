@@ -15,7 +15,18 @@ internal static class AppPaths
         "Corsinvest",
         AppConstants.AppId);
 
-    public static readonly string WebView2Folder = Path.Combine(DataFolder, "WebView2");
+    /// <summary>A Visual Studio started with /rootsuffix (the experimental instance) gets a profile
+    /// of its own. WebView2 refuses an environment whose arguments differ from those of the browser
+    /// process already holding the folder, so an Exp with DevTools on would hang in "Initializing"
+    /// while the normal instance has a chat open.</summary>
+    public static readonly string WebView2Folder = Path.Combine(DataFolder, "WebView2" + RootSuffix());
+
+    private static string RootSuffix()
+    {
+        var args = Environment.GetCommandLineArgs();
+        var at = Array.FindIndex(args, a => a.Equals("/rootsuffix", StringComparison.OrdinalIgnoreCase));
+        return at >= 0 && at + 1 < args.Length ? $"-{args[at + 1]}" : "";
+    }
 
     /// <summary>Environment profiles store. A plain JSON file (not the VS settings store)
     /// so the menu/launch can read profiles without materializing the Options page first.</summary>
