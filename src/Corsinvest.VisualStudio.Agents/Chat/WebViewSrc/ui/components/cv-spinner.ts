@@ -89,15 +89,12 @@ const DEFAULT_VERBS: readonly string[] = [
     'Polishing',
 ];
 
-/** Show the cycling verb next to the frame. Off: the animation already says "working", and a
+/** Show the cycling verb next to the star. Off: the animation already says "working", and a
  *  word that changes every few seconds draws the eye without telling anyone anything; the
  *  elapsed time does that better. A known status (Compacting) still gets its label either way.
  *  The pool and its CLI config stay wired up: flip this back to true to have them again. */
 const SHOW_RANDOM_VERBS = false;
 
-const STAR_GROW = ['·', '✢', '✳', '✶', '✻', '✽'];
-const FRAMES: readonly string[] = [...STAR_GROW, ...[...STAR_GROW].reverse()];
-const FRAME_INTERVAL_MS = 120;
 const VERB_MIN_MS = 2000;
 const VERB_MAX_MS = 5000;
 
@@ -127,8 +124,8 @@ function pickRandomVerb(): string {
 }
 
 /**
- * Working indicator: cycles a braille frame ~120ms plus the elapsed seconds, and a label for a
- * known CLI status (Compacting). The random verb is behind SHOW_RANDOM_VERBS, off today.
+ * Working indicator: a CSS star that turns and breathes, plus the elapsed seconds, and a label for
+ * a known CLI status (Compacting). The random verb is behind SHOW_RANDOM_VERBS, off today.
  * Timers cleared in disconnectedCallback (no leaks).
  *
  *   <cv-spinner></cv-spinner>
@@ -145,15 +142,44 @@ export class CvSpinner extends LitElement {
             color: var(--colorNeutralForeground3);
             font-size: 12px;
         }
-        /* Brand blue: with no verb beside it the frame is the only thing saying "still
-           working", so it takes the accent rather than sitting in the muted body colour. */
+        /* Orange, the accent the chat uses for "look here" (the jump button's dot, the
+           context gauge): with no verb beside it the star is the only thing saying "still
+           working". Drawn by clip-path, not a glyph: the shape doesn't depend on the font, and
+           the compositor animates it with no timer and no re-render. */
         .icon {
-            font-size: 14px;
-            line-height: 1;
-            display: inline-block;
-            width: 16px;
-            text-align: center;
-            color: var(--colorBrandBackground);
+            flex: none;
+            width: 14px;
+            height: 14px;
+            margin: 0 1px;
+            background: var(--colorPaletteDarkOrangeBorderActive);
+            clip-path: polygon(
+                50% 0,
+                61% 39%,
+                100% 50%,
+                61% 61%,
+                50% 100%,
+                39% 61%,
+                0 50%,
+                39% 39%
+            );
+            animation: star 1.6s ease-in-out infinite;
+        }
+        @keyframes star {
+            0% {
+                transform: rotate(0) scale(0.55);
+            }
+            50% {
+                transform: rotate(90deg) scale(1);
+            }
+            100% {
+                transform: rotate(180deg) scale(0.55);
+            }
+        }
+        /* Still, at full size: the seconds beside it keep saying the turn is alive. */
+        @media (prefers-reduced-motion: reduce) {
+            .icon {
+                animation: none;
+            }
         }
         /* No min-width: reserving room for the longest verb only earns its keep while the words
            rotate. Turning SHOW_RANDOM_VERBS back on wants it back. */
@@ -175,7 +201,7 @@ export class CvSpinner extends LitElement {
     `;
 
     /** Raw CLI work status (appState.status). Known values get a fixed label; anything else
-     *  (incl. "") leaves the frame to speak for itself, or falls back to the random verb
+     *  (incl. "") leaves the star to speak for itself, or falls back to the random verb
      *  while SHOW_RANDOM_VERBS is on. */
     @property() status = '';
 
@@ -184,7 +210,6 @@ export class CvSpinner extends LitElement {
         compacting: 'Compacting',
     };
 
-    @state() private _frame = FRAMES[0];
     @state() private _verb = pickRandomVerb();
     @state() private _elapsedSec = 0;
     /** Characters of answer text received so far this turn, turned into tokens at render. An
@@ -197,7 +222,6 @@ export class CvSpinner extends LitElement {
      *  thinking_delta frames). Added to the estimate above: both are output the user is waiting on. */
     @state() private _thinkingTokens = 0;
 
-    private _frameTimer = 0;
     private _verbTimer = 0;
     private _offs: Array<() => void> = [];
     private _unsubscribeTick?: UnsubscribeTick;
@@ -228,13 +252,6 @@ export class CvSpinner extends LitElement {
                 },
             ),
         );
-        let i = 0;
-        // The frames stay on their own timer: at 120ms they are an animation, and rounding them to
-        // the shared second would turn the spinner into a stutter.
-        this._frameTimer = window.setInterval(() => {
-            i = (i + 1) % FRAMES.length;
-            this._frame = FRAMES[i];
-        }, FRAME_INTERVAL_MS);
         this._scheduleNextVerb();
         // performance.now(): monotonic, so a system-clock change mid-turn can't make the counter
         // jump or go backwards. The element is created when the turn starts and destroyed when it
@@ -251,7 +268,6 @@ export class CvSpinner extends LitElement {
 
     override disconnectedCallback(): void {
         super.disconnectedCallback();
-        clearInterval(this._frameTimer);
         clearTimeout(this._verbTimer);
         this._offs.forEach((off) => off());
         this._offs = [];
@@ -273,8 +289,8 @@ export class CvSpinner extends LitElement {
     }
 
     override render() {
-        // From zero: with no verb beside it the row would otherwise be a lone glyph for its first
-        // second, which reads as a broken font rather than as work in progress.
+        // From zero: with no verb beside it the row would otherwise be a lone star for its first
+        // second, with nothing yet saying how long the turn has been going.
         const elapsed = html`<span class="elapsed">${formatDurationSec(this._elapsedSec)}</span>`;
         // A known status always speaks; the random verb only when the flag lets it.
         const label = CvSpinner.STATUS_LABELS[this.status] || (SHOW_RANDOM_VERBS ? this._verb : '');
@@ -289,7 +305,7 @@ export class CvSpinner extends LitElement {
             : nothing;
         return html`
             <div class="wrap">
-                <span class="icon">${this._frame}</span>
+                <span class="icon" aria-hidden="true"></span>
                 ${label ? html`<span class="text">${label}…</span>` : nothing} ${elapsed}${tokens}
             </div>
         `;
