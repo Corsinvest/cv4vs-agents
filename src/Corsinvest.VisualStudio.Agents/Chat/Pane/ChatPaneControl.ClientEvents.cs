@@ -354,27 +354,12 @@ public partial class ChatPaneControl
             // makes the main turn's `result` arrive early; the real end comes with the later `result`
             // once background_tasks_changed has emptied.
             if (!HasBackgroundTasks) { PaneAttentionService.NotifyFinished(Pane, Entry); }
-            // The result carries the full picture: usage (tokens used) + the model's
-            // context-window limits. Ship both so the gauge has numerator AND
-            // denominator from one message (no static table, no extra round-trip).
-            // modelUsage is keyed by the served id ("claude-opus-4-8[1m]"), but _client.Model
-            // holds the catalogue value the UI sent via set_model ("opus[1m]"), they match only
-            // on a fresh init. After any model switch the exact-key lookup misses, so fall back to
-            // the single entry (a turn is single-model on the wire) to keep the gauge denominator.
-            var mu = e.ModelUsage;
-            ModelUsage modelUsage = null;
-            if (mu != null && !mu.TryGetValue(_client?.Model ?? "", out modelUsage) && mu.Count == 1)
-            {
-                modelUsage = mu.Values.First();
-            }
             _bridge.Send(BridgeMessages.ToWebView.Chat.ExchangeEnded, new Contracts.ExchangeEndedNotification
             {
                 CostUsd = e.TotalCostUsd ?? 0,
                 DurationMs = e.DurationMs,
                 IsError = e.IsError,
                 Usage = ContentBlockTranslator.ToUsageDto(e.Usage),
-                ContextWindow = modelUsage?.ContextWindow ?? 0,
-                MaxOutputTokens = modelUsage?.MaxOutputTokens ?? 0,
                 ErrorText = e.ErrorText ?? "",
                 // terminal_reason is the finer cause when present; the subtype always identifies
                 // the failure family, so it's the fallback rather than nothing.
