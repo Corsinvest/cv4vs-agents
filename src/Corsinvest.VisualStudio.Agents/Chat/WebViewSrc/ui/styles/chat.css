@@ -31,6 +31,18 @@
 #jump-to-bottom[hidden] {
     display: none;
 }
+/* New content below: a dot on the button, so a scrolled-up reader knows there is more. */
+#jump-to-bottom[data-unseen]::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--colorPaletteDarkOrangeBorderActive);
+    box-shadow: 0 0 0 2px var(--colorNeutralBackground1);
+}
 
 .cv-message {
     display: flex;
