@@ -130,10 +130,6 @@ internal sealed partial class WebViewMessageHandler(WebViewBridge bridge,
                 HandleSubagentCancel(data, id);
                 break;
 
-            case BridgeMessages.FromWebView.Chat.SubagentCancelAll:
-                HandleSubagentCancelAll(data, id);
-                break;
-
             case BridgeMessages.FromWebView.Chat.SubagentDetach:
                 HandleSubagentDetach(data, id);
                 break;

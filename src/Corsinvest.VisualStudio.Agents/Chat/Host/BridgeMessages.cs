@@ -134,7 +134,6 @@ internal static class BridgeMessages
             public const string StartStatsIndex = "start_stats_index";
             public const string GetSubagent = "get_subagent";
             public const string SubagentCancel = "subagent_cancel";
-            public const string SubagentCancelAll = "subagent_cancel_all";
             /// <summary>Detach one sub-agent from the turn, so the turn stops waiting on it. Keyed
             /// by toolUseId, which is what the CLI takes. One-way.</summary>
             public const string SubagentDetach = "subagent_detach";

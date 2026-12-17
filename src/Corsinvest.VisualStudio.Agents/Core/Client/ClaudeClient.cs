@@ -395,6 +395,9 @@ internal sealed partial class ClaudeClient : IClaudeClient
                 },
                 sdkMcpServers = sdkServers,
                 promptSuggestions = true,
+                // Each sub-agent chip has its own stop (stop_task), so the pane's Stop and Esc
+                // end only the turn: without this the CLI also kills running background agents.
+                perTaskStopAffordance = true,
             });
             if (resp == null) { return; }
             // The pause lives in the process, so a new one starts unpaused whatever the pane holds.
