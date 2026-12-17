@@ -199,11 +199,6 @@ internal sealed partial class WebViewMessageHandler
         if (!string.IsNullOrEmpty(toolUseId)) { _ = client?.DetachTaskAsync(toolUseId); }
     }
 
-    private void HandleSubagentCancelAll(JObject data, int? id) =>
-        // The UI knows the active taskIds; it sends one cancel per id. As a fallback,
-        // a bare cancel_all maps to interrupt (stops the whole turn).
-        _ = client?.InterruptAsync(false);
-
     private void HandleGetHistory(JObject data, int? id)
     {
         if (id is not int historyReqId) { return; }

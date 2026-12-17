@@ -68,7 +68,6 @@ export const Msg = {
             startStatsIndex: 'start_stats_index',
             getSubagent: 'get_subagent',
             subagentCancel: 'subagent_cancel',
-            subagentCancelAll: 'subagent_cancel_all',
             subagentDetach: 'subagent_detach',
             getCompactSummary: 'get_compact_summary',
             promptDraftActivity: 'prompt_draft_activity',
