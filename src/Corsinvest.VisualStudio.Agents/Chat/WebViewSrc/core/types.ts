@@ -128,6 +128,13 @@ export type { RemoteControlNotification } from './generated/RemoteControlNotific
 export type { ModelChangedNotification } from './generated/ModelChangedNotification';
 export type { PermissionModeChangedNotification } from './generated/PermissionModeChangedNotification';
 
+/** The session's title as the pane toolbar shows it (`chat_session_title`). Generated from C#
+ *  by TypeGen. */
+export type { SessionTitleNotification } from './generated/SessionTitleNotification';
+
+/** `chat_cleared`'s payload, when it has one: absent means another session. */
+export type { ClearedNotification } from './generated/ClearedNotification';
+
 /** A CLI-level error bubble (`cli_error`). Generated from C# by TypeGen. */
 export type { CliErrorNotification } from './generated/CliErrorNotification';
 

@@ -108,15 +108,12 @@
         },
         {
           "scrollTo": "cv-tool-row:has-text('Find direct SendAsync callers')"
-        },
-        {
-          "click": "cv-tool-row:has-text('Find direct SendAsync callers') .cv-tool-row"
         }
       ],
       "clip": [
         "cv-tool-row:has-text('Find direct SendAsync callers')"
       ],
-      "padding": 8
+      "padding": 4
     },
     {
       "id": "slash-menu",
@@ -826,9 +823,9 @@
             "type": "subagent_started",
             "data": {
               "taskId": "task_doc_1",
-              "description": "Find direct SendAsync callers",
+              "description": "Check FeedPoller for missing ETag handling",
               "taskType": "local_agent",
-              "toolUseId": null
+              "toolUseId": "toolu_doc_1"
             }
           }
         },
@@ -837,10 +834,10 @@
             "type": "subagent_progress",
             "data": {
               "taskId": "task_doc_1",
-              "description": "Find direct SendAsync callers",
+              "description": "Check FeedPoller for missing ETag handling",
               "lastToolName": "Grep",
               "summary": null,
-              "toolUseId": null,
+              "toolUseId": "toolu_doc_1",
               "usage": {
                 "totalTokens": 18400,
                 "toolUses": 3,
@@ -856,7 +853,7 @@
               "taskId": "task_doc_2",
               "description": "Check the retry tests for flaky timing",
               "taskType": "local_agent",
-              "toolUseId": null
+              "toolUseId": "toolu_doc_2"
             }
           }
         },
@@ -868,7 +865,7 @@
               "description": "Check the retry tests for flaky timing",
               "lastToolName": "Read",
               "summary": null,
-              "toolUseId": null,
+              "toolUseId": "toolu_doc_2",
               "usage": {
                 "totalTokens": 26100,
                 "toolUses": 5,
@@ -885,10 +882,23 @@
         },
         {
           "wait": 700
+        },
+        {
+          "eval": "document.querySelectorAll('cv-agents-panel cv-elapsed').forEach((e,i)=>{e.startedAt=Date.now()-(i===0?42000:57000)})"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "hover": "cv-agents-panel .cv-agents-row:has-text('Check the retry tests') .cv-agents-tok"
+        },
+        {
+          "wait": 400
         }
       ],
       "clip": [
-        "cv-agents-panel"
+        "cv-agents-panel .cv-agents-tabs",
+        "cv-agents-panel .cv-agents-row >> nth=-1"
       ],
       "after": [
         {
@@ -908,6 +918,41 @@
               "status": "completed"
             }
           }
+        }
+      ],
+      "padding": 8
+    },
+    {
+      "id": "subagent-details",
+      "kind": "chat",
+      "file": "chat/subagent-details.png",
+      "session": "Fix retry",
+      "height": 1400,
+      "steps": [
+        {
+          "slash": "/vm:0"
+        },
+        {
+          "scrollTo": "cv-tool-row:has-text('Find direct SendAsync callers')"
+        },
+        {
+          "click": "cv-tool-row:has-text('Find direct SendAsync callers') button[aria-label='Open in the agents panel']"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "eval": "document.activeElement?.blur()"
+        }
+      ],
+      "clip": [
+        "cv-agents-panel .cv-agents-tabs",
+        "cv-agents-panel .cv-agents-detail-steps"
+      ],
+      "padding": 8,
+      "after": [
+        {
+          "click": "cv-agents-panel button[aria-label='Close']"
         }
       ]
     },

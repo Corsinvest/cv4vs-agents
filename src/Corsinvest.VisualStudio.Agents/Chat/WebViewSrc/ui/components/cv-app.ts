@@ -57,6 +57,7 @@ import {
     mergeAgentSteps,
     replyTarget,
     topLevelToolId,
+    type AgentOutcome,
     type AgentRef,
     type AgentRows,
 } from '../../core/agents-panel';
@@ -100,6 +101,9 @@ import type {
     NoticeNotification,
     CliExitedNotification,
     RemoteControlNotification,
+    SessionTitleNotification,
+    ClearedNotification,
+    AgentRunTotalsDto,
     ViewMode,
 } from '../../core/types';
 import { takeReplay } from '../../core/sent-prompts';
@@ -116,7 +120,7 @@ let _entryIdSeq = 0;
 const REVEAL_MAX_PAGES = 100;
 const REVEAL_SETTLE_TRIES = 100;
 /** Matches the cv-flash animation in chat.css. */
-const FLASH_MS = 1200;
+const FLASH_MS = 1800;
 
 /** Notice key for the "CLI process exited" row, so a restart clears exactly that one. */
 const CLI_EXITED_KEY = 'cli-exited';
@@ -190,6 +194,11 @@ export class CvApp extends LitElement {
     @query('cv-agents-panel') private _agentsPanel!: CvAgentsPanel | null;
     /** The agents drawer. Per pane and never persisted: a reopened chat starts with it closed. */
     @state() private _agentsOpen = false;
+    /** The session's title from the host, for the drawer's root. */
+    @state() private _sessionTitle: string | null = null;
+    /** How the agents that ended in this pane ended, by toolUseId: the live row goes with the
+     *  task, and the past list does not record it. */
+    private _agentOutcomes = new Map<string, AgentOutcome>();
     /** The agents the drawer's detail shows, bottom of the stack first, as it last reported. */
     @state() private _detailRefs: AgentRef[] = [];
     /** Steps of a detail agent the transcript has no Agent row for (an older page not loaded, a
@@ -423,6 +432,13 @@ export class CvApp extends LitElement {
             bridge.onNotification(Msg.toWebView.cli.started, () => {
                 this._systemNotices?.dismissByKey(CLI_EXITED_KEY);
             }),
+        );
+
+        this._offs.push(
+            bridge.onNotification<SessionTitleNotification>(
+                Msg.toWebView.chat.sessionTitle,
+                (d) => (this._sessionTitle = d?.title ?? null),
+            ),
         );
 
         this._offs.push(
@@ -686,7 +702,8 @@ export class CvApp extends LitElement {
         );
 
         this._offs.push(
-            bridge.onNotification(Msg.toWebView.chat.cleared, () => {
+            bridge.onNotification<ClearedNotification | null>(Msg.toWebView.chat.cleared, (d) => {
+                const sameSession = d?.sameSession === true;
                 // Abort in-flight requests for the old session so their Promises reject
                 // instead of resolving against the new session (or hanging until timeout).
                 bridge.rejectAllPending('session changed');
@@ -703,10 +720,19 @@ export class CvApp extends LitElement {
                 this.querySelector('cv-prompt')?.forgetPending();
                 appState.currentSessionId = null;
                 appState.pastSubagents = [];
-                // A detail open on the session that went would name an agent the new one lacks.
-                if (this._agentsPanel) {
-                    this._agentsPanel.view = { kind: 'list' };
-                    this._agentsPanel.resetTree();
+                if (sameSession) {
+                    // The same session read back: the drawer keeps what it shows, and its detail
+                    // asks for its files again, since the state below that held them is dropped.
+                    this._agentsPanel?.republishStack();
+                } else {
+                    // Another session starts with the drawer closed on its list; how its agents
+                    // ended belonged to the one that went.
+                    this._agentsOpen = false;
+                    this._agentOutcomes.clear();
+                    if (this._agentsPanel) {
+                        this._agentsPanel.view = { kind: 'list' };
+                        this._agentsPanel.resetTree();
+                    }
                 }
                 appState.oldestLoadedOffset = -1;
                 appState.hasMoreHistory = false;
@@ -1083,6 +1109,9 @@ export class CvApp extends LitElement {
                     );
                     // A new chat has no currentSessionId yet, so nothing else refetches the list.
                     this._refreshPastSubagents(undefined, toolUseId);
+                    if (toolUseId && (d.status === 'failed' || d.status === 'stopped')) {
+                        this._agentOutcomes.set(toolUseId, d.status);
+                    }
                     if (d.status === 'failed' && toolUseId) {
                         const row = this._transcript.findTool(toolUseId);
                         if (row) {
@@ -2074,23 +2103,31 @@ export class CvApp extends LitElement {
             ro.disconnect();
         }
         el.scrollIntoView({ block: 'center' });
+        // The list scrolls smoothly, and content-visibility estimates can move the row once more:
+        // blink only once it has stopped where the user will look, or the blink ends off screen.
+        let drifted = false;
+        for (let still = 0, last = NaN, frame = 0; still < 3 && frame < 90; frame++) {
+            await new Promise<void>((r) => requestAnimationFrame(() => r()));
+            if (stale() || el.dataset.toolUseId !== rowId) {
+                return false;
+            }
+            const top = el.getBoundingClientRect().top;
+            still = Math.abs(top - last) < 1 ? still + 1 : 0;
+            last = top;
+            const box = this._messagesEl?.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            if (
+                still === 3 &&
+                !drifted &&
+                box &&
+                Math.abs(r.top + r.height / 2 - (box.top + box.height / 2)) > 24
+            ) {
+                drifted = true;
+                still = 0;
+                el.scrollIntoView({ block: 'center' });
+            }
+        }
         this._flash(el, rowId);
-        // content-visibility estimates and the end of the anchoring class can move the row after
-        // the first jump: correct once, only if it drifted.
-        requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-                const box = this._messagesEl?.getBoundingClientRect();
-                const r = el.getBoundingClientRect();
-                if (
-                    !stale() &&
-                    box &&
-                    el.dataset.toolUseId === rowId &&
-                    Math.abs(r.top + r.height / 2 - (box.top + box.height / 2)) > 24
-                ) {
-                    el.scrollIntoView({ block: 'center' });
-                }
-            }),
-        );
         return true;
     }
 
@@ -2129,6 +2166,23 @@ export class CvApp extends LitElement {
             this.querySelector('cv-prompt')?.focusInput();
         }
     };
+
+    /** A failed agent from history has only its Agent row to say so: red, as the chat shows it.
+     *  An error with no result is the replay's mark for an interrupted call, not a failure.
+     *  Asked for the rows the drawer shows, not the whole list. */
+    private _agentOutcomeOf = (toolUseId: string): AgentOutcome | undefined => {
+        const known = this._agentOutcomes.get(toolUseId);
+        if (known) {
+            return known;
+        }
+        const row = this._transcript.findTool(toolUseId);
+        return row?.status === 'error' && row.result ? 'failed' : undefined;
+    };
+
+    /** Read on each render of the drawer, not cached with the rows: the transcript changes
+     *  under them (a page of history, a result landing). */
+    private _agentTotalsOf = (toolUseId: string): AgentRunTotalsDto | null =>
+        this._transcript.findTool(toolUseId)?.extras?.agentTotals ?? null;
 
     private _onAgentsPanelClose = (): void => {
         this._agentsOpen = false;
@@ -2837,6 +2891,9 @@ export class CvApp extends LitElement {
                 .rows=${this._agentRows}
                 .detail=${this._agentDetail}
                 .pendingToolUseId=${this._pendingToolUseId}
+                .sessionTitle=${this._sessionTitle}
+                .outcomeOf=${this._agentOutcomeOf}
+                .totalsOf=${this._agentTotalsOf}
                 ?open=${this._agentsOpen}
                 @toggle=${this._onAgentsDrawerToggle}
                 @agents-detail-change=${this._onAgentsDetailChange}

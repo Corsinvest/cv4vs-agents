@@ -2,7 +2,13 @@
  * SPDX-FileCopyrightText: Copyright Corsinvest Srl
  * SPDX-License-Identifier: GPL-3.0-only
  */
-import type { SubagentSummaryDto, SubagentTask, UiEntry, UiToolEntry } from './types';
+import type {
+    AgentRunTotalsDto,
+    SubagentSummaryDto,
+    SubagentTask,
+    UiEntry,
+    UiToolEntry,
+} from './types';
 
 export type PastSubagent = SubagentSummaryDto;
 
@@ -18,15 +24,23 @@ export interface AgentRow {
     parentKey?: string;
     lastTool?: string;
     activity?: string; // live only: what it is doing now, not its name
-    tokens?: number; // live only: the sub-agent's running total
+    /** Running: the live total. Finished: the figure read from its file, else the last live one. */
+    tokens?: number;
     durationMs?: number; // live only: the reported total, for a row with no startedAt
     startedAt?: number; // ms
     endedAt?: number; // ms, finished only
+    /** How it ended, when the live status said so: past files do not record it. */
+    outcome?: AgentOutcome;
 }
+
+export type AgentOutcome = 'failed' | 'stopped';
 
 export interface AgentRows {
     running: AgentRow[];
     finished: AgentRow[];
+    /** Every row in one tree, top level oldest first: the drawer's list. Its own copies, so a
+     *  row's parent here may be in the other group. */
+    tree: AgentRow[];
 }
 
 const ENDED_STATUSES = new Set(['killed', 'completed', 'failed', 'stopped']);
@@ -38,6 +52,8 @@ const parseTime = (iso: string | undefined): number | undefined => {
     const ms = Date.parse(iso);
     return Number.isNaN(ms) ? undefined : ms;
 };
+
+const startOf = (r: AgentRow): number => r.startedAt ?? r.endedAt ?? 0;
 
 const cmpKey = (a: AgentRow, b: AgentRow) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
@@ -70,6 +86,12 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
         keyOfTask.set(t.taskId, key);
         parentTaskOf.set(key, t.parentTaskId);
         const running = !ENDED_STATUSES.has(t.status ?? '');
+        const outcome: AgentOutcome | undefined =
+            t.status === 'failed'
+                ? 'failed'
+                : t.status === 'killed' || t.status === 'stopped'
+                  ? 'stopped'
+                  : undefined;
         rows.push({
             key,
             agentId: p?.agentId,
@@ -81,10 +103,14 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
             depth: 0,
             lastTool: t.recentTools[t.recentTools.length - 1],
             activity: t.activity || undefined,
-            tokens: t.usage?.totalTokens,
+            // A progress event can lag the end; the file's last usage is what the CLI reports.
+            tokens: running
+                ? t.usage?.totalTokens
+                : (p?.tokens ?? undefined) || t.usage?.totalTokens,
             durationMs: t.usage?.durationMs,
             startedAt: t.startedAt ?? parseTime(p?.startedAt),
             endedAt: running ? undefined : parseTime(p?.updatedAt),
+            outcome,
         });
     }
 
@@ -103,6 +129,8 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
             running: false,
             background: false,
             depth: 0,
+            // The bridge may send null for a figure the file did not hold.
+            tokens: p.tokens ?? undefined,
             startedAt: parseTime(p.startedAt),
             endedAt: parseTime(p.updatedAt),
         });
@@ -120,7 +148,9 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
         );
     }
 
-    const group = (list: AgentRow[], cmp: (a: AgentRow, b: AgentRow) => number): AgentRow[] => {
+    const group = (src: AgentRow[], cmp: (a: AgentRow, b: AgentRow) => number): AgentRow[] => {
+        // Copies: a row sits in its group and in the tree, with a parent and depth in each.
+        const list = src.map((r) => ({ ...r }));
         const byKey = new Map(list.map((r) => [r.key, r]));
         // A parent in the other list does not count: the row is top level in its own.
         for (const r of list) {
@@ -178,12 +208,13 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
             rows.filter((r) => !r.running),
             (a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0) || cmpKey(a, b),
         ),
+        tree: group(rows, (a, b) => startOf(a) - startOf(b) || cmpKey(a, b)),
     };
 }
 
 export type PillState = { kind: 'hidden' } | { kind: 'idle' } | { kind: 'active'; count: number };
 
-export function pillState(rows: AgentRows): PillState {
+export function pillState(rows: Pick<AgentRows, 'running' | 'finished'>): PillState {
     return rows.running.length > 0
         ? { kind: 'active', count: rows.running.length }
         : rows.finished.length > 0
@@ -547,6 +578,174 @@ export function crumbLevels(depth: number, max = 3): Array<number | 'gap'> {
         return Array.from({ length: depth }, (_, i) => i);
     }
     return [0, 'gap', depth - 2, depth - 1];
+}
+
+/** A crumb of the drawer's title: the session at the root, then the agents of the detail stack
+ *  by level, with 'gap' where levels are left out. */
+export type Crumb = { kind: 'session' } | { kind: 'agent'; level: number } | { kind: 'gap' };
+
+/** The breadcrumb over `stackDepth` open agents: each agent by level, the session left out (a
+ *  top-level agent is the session's anyway, and its long title would crowd the names out). A depth
+ *  of 0 is the session's own page, its name alone. */
+export function crumbPath(stackDepth: number, max = 3): Crumb[] {
+    if (stackDepth === 0) {
+        return [{ kind: 'session' }];
+    }
+    return crumbLevels(stackDepth, max).map((i): Crumb =>
+        i === 'gap' ? { kind: 'gap' } : { kind: 'agent', level: i },
+    );
+}
+
+/** The name the drawer gives the session: its title, or a stand-in while it has none. */
+export function sessionName(title: string | null | undefined): string {
+    return title?.trim() || 'This chat';
+}
+
+/** The session page's state line, "Idle · Opus 4.8 · 75k tokens in context": a part not known
+ *  yet (no model, no usage) is left out rather than shown empty. `context` comes formatted. */
+export function sessionStateLine(
+    busy: boolean,
+    model: string | null | undefined,
+    context: string | null | undefined,
+): string {
+    return [busy ? 'Working' : 'Idle', model, context ? `${context} tokens in context` : '']
+        .filter(Boolean)
+        .join(' · ');
+}
+
+/** The session row's second line, "Main agent · Opus 4.8 · 298k tokens in context", an unknown
+ *  part left out. */
+export function mainAgentLine(
+    model: string | null | undefined,
+    context: string | null | undefined,
+): string {
+    return ['Main agent', model, context ? `${context} tokens in context` : '']
+        .filter(Boolean)
+        .join(' · ');
+}
+
+/** What a row shows on the right. A running agent keeps its live figures. A finished one takes
+ *  the CLI's own totals from its Agent row in the chat, when that row is loaded, then what the row
+ *  holds; its duration falls back to the span of its file's times. A zero is no figure: the CLI
+ *  reports none for an interrupted run, and a 0 would claim it ran for nothing. */
+export function rowFigures(
+    row: AgentRow,
+    totals: AgentRunTotalsDto | null | undefined,
+): { tokens?: number; durationMs?: number } {
+    if (row.running) {
+        return { tokens: row.tokens || undefined, durationMs: row.durationMs || undefined };
+    }
+    const span =
+        row.startedAt && row.endedAt && row.endedAt >= row.startedAt
+            ? row.endedAt - row.startedAt
+            : undefined;
+    return {
+        tokens: totals?.tokens || row.tokens || undefined,
+        durationMs: totals?.durationMs || span || row.durationMs || undefined,
+    };
+}
+
+export type AgentState = 'running' | 'done' | AgentOutcome;
+
+export function agentState(row: AgentRow, outcome?: AgentOutcome): AgentState {
+    return row.running ? 'running' : (row.outcome ?? outcome ?? 'done');
+}
+
+/** A row's second line, on the left: what a running agent is doing ("Bash · Run the build"),
+ *  how it ended when that was not a plain finish, nothing for one that finished (its dot says so).
+ *  The CLI prefixes the activity with its own status verb ("Running ..."), which is dropped. */
+export function agentStatusText(row: AgentRow, state: AgentState): string {
+    switch (state) {
+        case 'failed':
+            return 'Failed';
+        case 'stopped':
+            return 'Stopped';
+        case 'done':
+            return '';
+        case 'running': {
+            const activity = (row.activity ?? '').trim().replace(/^running\s+/i, '');
+            const tool = row.lastTool ?? '';
+            if (activity && tool && !activity.toLowerCase().startsWith(tool.toLowerCase())) {
+                return `${tool} · ${activity}`;
+            }
+            return activity || tool || 'Working';
+        }
+    }
+}
+
+/** The drawer's list in two parts: the tree under the session row, and the section of earlier
+ *  agents below it. Null when there is nothing earlier: no section at all. */
+export interface AgentListParts {
+    rows: TreeRow[];
+    earlier: { count: number; rows: TreeRow[] } | null;
+}
+
+/**
+ * The drawer's list: the tree (top level oldest first), with the older finished top-level agents
+ * moved out into the 'earlier' section, oldest first too. Kept under the session: every
+ * top-level agent with something running in its branch, and the `keep` finished ones that ended
+ * last. `count` is every row the section holds, nested ones included, whatever their branches
+ * show.
+ */
+export function agentList(
+    tree: readonly AgentRow[],
+    overrides: ReadonlyMap<string, boolean>,
+    keep = 3,
+): AgentListParts {
+    const topOf = new Map<string, string>();
+    const branchRunning = new Map<string, boolean>();
+    const branchSize = new Map<string, number>();
+    let top = '';
+    for (const r of tree) {
+        if (r.depth === 0) {
+            top = r.key;
+        }
+        topOf.set(r.key, top);
+        branchRunning.set(top, (branchRunning.get(top) ?? false) || r.running);
+        branchSize.set(top, (branchSize.get(top) ?? 0) + 1);
+    }
+    const tops = tree.filter((r) => r.depth === 0);
+    const kept = new Set(
+        tops
+            .filter((r) => !branchRunning.get(r.key))
+            .sort((a, b) => (b.endedAt ?? startOf(b)) - (a.endedAt ?? startOf(a)) || cmpKey(a, b))
+            .slice(0, keep)
+            .map((r) => r.key),
+    );
+    const hidden = new Set(
+        tops.filter((r) => !branchRunning.get(r.key) && !kept.has(r.key)).map((r) => r.key),
+    );
+    let count = 0;
+    for (const k of hidden) {
+        count += branchSize.get(k) ?? 0;
+    }
+
+    const rows: TreeRow[] = [];
+    const earlier: TreeRow[] = [];
+    for (const t of visibleTree(tree, overrides)) {
+        (hidden.has(topOf.get(t.row.key) ?? '') ? earlier : rows).push(t);
+    }
+    return { rows, earlier: count > 0 ? { count, rows: earlier } : null };
+}
+
+/** The earlier section's header. */
+export function earlierLabel(count: number): string {
+    return `${count} earlier ${count === 1 ? 'agent' : 'agents'}`;
+}
+
+/** A task the CLI still runs: no end status reported yet. */
+export function isTaskRunning(status: string | undefined): boolean {
+    return !ENDED_STATUSES.has(status ?? '');
+}
+
+/** "Run in background" applies: the agent runs in the foreground, and has the toolUseId the
+ *  CLI's request takes. Returns that id, else undefined. */
+export function detachTarget(a: {
+    running: boolean;
+    background?: boolean;
+    toolUseId?: string;
+}): string | undefined {
+    return a.running && !a.background && a.toolUseId ? a.toolUseId : undefined;
 }
 
 /** The top-level tool row that holds `toolUseId`: the row itself, or the ancestor a nested

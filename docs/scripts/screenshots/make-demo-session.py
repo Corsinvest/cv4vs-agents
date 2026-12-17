@@ -87,14 +87,41 @@ def write(path, content):
         "type": "create", "filePath": path, "content": content, "structuredPatch": [],
         "originalFile": None})
 
-def agent(description, prompt, report, seconds, tokens, tools, kind="Explore"):
-    """A finished sub-agent: the totals are what the Agent row shows once it is done."""
+# Sub-agents' own transcripts, written beside the session by save(): (agentId, meta, lines).
+subagents = []
+
+def agent(description, prompt, report, seconds, tokens, tools, kind="Explore", steps=()):
+    """A finished sub-agent: the totals are what the Agent row shows once it is done. `steps`,
+    (tool name, input, output) each, become its own transcript, which the Agents panel's details
+    read; without them the details are empty."""
     t = tool("Agent", {"description": description, "prompt": prompt, "subagent_type": kind})
     assistant([t])
+    agent_id = uuid.uuid4().hex[:16]
     result(t["id"], [{"type": "text", "text": report}], tool_use_result={
-        "status": "completed", "prompt": prompt, "agentId": uuid.uuid4().hex[:16],
+        "status": "completed", "prompt": prompt, "agentId": agent_id,
         "content": [{"type": "text", "text": report}],
         "totalDurationMs": seconds * 1000, "totalTokens": tokens, "totalToolUseCount": tools})
+    if not steps:
+        return
+    sub, last = [], [None]
+    def put(rec):
+        rec.update(uuid=str(uuid.uuid4()), parentUuid=last[0], isSidechain=True, agentId=agent_id,
+                   userType="external", cwd=CWD, sessionId=SESSION, timestamp=ts(), version=VER)
+        last[0] = rec["uuid"]
+        sub.append(rec)
+    def said(blocks, total):
+        put({"type": "assistant", "message": {"model": MODEL, "id": "msg_" + uuid.uuid4().hex[:20],
+             "type": "message", "role": "assistant", "content": blocks, "stop_reason": None,
+             "usage": {"input_tokens": 2, "output_tokens": 120, "cache_read_input_tokens": total - 122}}})
+    put({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}})
+    for name, inp, out in steps:
+        st = tool(name, inp)
+        said([st], tokens)
+        put({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "content": out, "is_error": False, "tool_use_id": st["id"]}]}})
+    said([{"type": "text", "text": report}], tokens)
+    subagents.append((agent_id, {"agentType": kind, "description": description,
+                                 "toolUseId": t["id"], "spawnDepth": 1, "finished": True}, sub))
 
 RETRY = CWD + r"\src\Net\RetryPolicy.cs"
 TESTS = CWD + r"\tests\Net.Tests\RetryPolicyTests.cs"
@@ -231,7 +258,18 @@ agent("Find direct SendAsync callers",
       "- src/Telemetry/Uploader.cs:16: fire-and-forget telemetry upload. A retry would add load "
       "for data nobody waits on.\n\n"
       "src/Net/RetryPolicy.cs:10 is the policy's own call and is not a bypass.",
-      seconds=42, tokens=18400, tools=6)
+      seconds=42, tokens=18400, tools=3,
+      steps=[("Grep", {"pattern": "SendAsync\\(", "path": "src", "output_mode": "content", "-n": True},
+              "src\\Net\\RetryPolicy.cs:10:        var response = await _client.SendAsync(request, ct);\n"
+              "src\\Sync\\FeedPoller.cs:16:        var res = await _http.SendAsync(req, ct);\n"
+              "src\\Telemetry\\Uploader.cs:16:        _ = _http.SendAsync(req);"),
+             ("Read", {"file_path": POLLER},
+              "14\t        var req = new HttpRequestMessage(HttpMethod.Get, _feedUrl);\n"
+              "15\t        req.Headers.IfNoneMatch.Add(_etag);\n"
+              "16\t        var res = await _http.SendAsync(req, ct);"),
+             ("Read", {"file_path": UPLOADER},
+              "15\t        var req = new HttpRequestMessage(HttpMethod.Post, _collector) { Content = body };\n"
+              "16\t        _ = _http.SendAsync(req);")])
 
 assistant([{"type": "text", "text":
     "Two of them bypass it.\n\n"
@@ -286,6 +324,15 @@ def save(title):
             f.write(json.dumps(r, **compact) + "\n")
         f.write(json.dumps({"type": "custom-title", "sessionId": SESSION, "customTitle": title,
                             "timestamp": ts()}, **compact) + "\n")
+    for agent_id, meta, sub in subagents:
+        folder = os.path.join(FOLDER, SESSION, "subagents")
+        os.makedirs(folder, exist_ok=True)
+        with io.open(os.path.join(folder, f"agent-{agent_id}.jsonl"), "w", encoding="utf-8", newline="\n") as f:
+            for r in sub:
+                f.write(json.dumps(r, **compact) + "\n")
+        with io.open(os.path.join(folder, f"agent-{agent_id}.meta.json"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(meta, **compact))
+    subagents.clear()
     # The file's time is the session's, or a list sorted by it would put the last one written first.
     when = datetime.datetime.fromisoformat(DAY + "T10:30:00+00:00").timestamp()
     os.utime(path, (when, when))

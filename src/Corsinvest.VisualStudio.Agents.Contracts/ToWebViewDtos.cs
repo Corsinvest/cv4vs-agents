@@ -176,6 +176,10 @@ public class SubagentSummaryDto
     public string StartedAt { get; set; } = "";
     /// <summary>agent-&lt;id&gt;.jsonl LastWriteTimeUtc, ISO 8601; empty when there is no transcript.</summary>
     public string UpdatedAt { get; set; } = "";
+    /// <summary>The figure the CLI reports as the run's total: the usage of the transcript's last
+    /// assistant message. Null for an unfinished agent and when the tail window holds no readable
+    /// one: the drawer then shows nothing.</summary>
+    public long? Tokens { get; set; }
 }
 
 /// <summary>A sub-agent started (subagent_started).</summary>
@@ -387,6 +391,22 @@ public class NoticeNotification
 public class ModelChangedNotification
 {
     public string Model { get; set; }
+}
+
+/// <summary>The transcript is cleared (chat_cleared). Sent without a payload too: a missing one
+/// means another session.</summary>
+public class ClearedNotification
+{
+    /// <summary>The same session is about to be read back (an Options re-render, the session
+    /// already open picked again): what the WebView keeps per session stays.</summary>
+    public bool SameSession { get; set; }
+}
+
+/// <summary>The pane's session title changed (chat_session_title): the name the toolbar shows,
+/// null for a session that has none yet.</summary>
+public class SessionTitleNotification
+{
+    public string Title { get; set; }
 }
 
 /// <summary>The permission mode changed (cli_permission_mode_changed).</summary>

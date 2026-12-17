@@ -81,38 +81,142 @@ cv-agents-panel[overlay] {
     text-transform: uppercase;
     color: var(--colorNeutralForeground3);
 }
-.cv-agents-stopall {
-    min-width: 0;
-}
-/* Red like the per-row stop: grey reads as disabled. On the glyph, not the fluent-button. */
-.cv-agents-stop-glyph {
-    display: inline-block;
-    vertical-align: -2px;
-    margin-inline-end: 6px;
-    color: var(--colorStatusDangerForeground1, #d13438);
-}
 .cv-agents-stop,
 .cv-icon-btn.cv-agents-stop:hover,
 .cv-icon-btn.cv-agents-stop:hover:active {
     color: var(--colorStatusDangerForeground1, #d13438);
 }
 
-.cv-agents-finished {
-    margin-top: 8px;
-}
-.cv-agents-finished > summary {
-    cursor: pointer;
-    padding: 4px 0;
+/* "78 agents", over the session row. */
+.cv-agents-total {
+    padding: 2px 4px 6px;
     color: var(--colorNeutralForeground3);
-    user-select: none;
+    font-variant-numeric: tabular-nums;
 }
 
+/* Everything the session launched sits one level under its row, joined to it by a guide under
+ * its chevron (the twisty is 16px wide, so its middle is at 8px). */
+.cv-agents-under-root {
+    margin-inline-start: 7px;
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid var(--colorNeutralStroke2);
+}
+/* A nested row's indent, one guide per level, each under its parent's chevron. Stretched over
+ * the row's own padding so the guides of consecutive rows meet. */
+.cv-agents-indent {
+    flex-shrink: 0;
+    align-self: stretch;
+    margin-block: -4px;
+    background-image: repeating-linear-gradient(
+        to right,
+        transparent 0 7px,
+        var(--colorNeutralStroke2) 7px 8px,
+        transparent 8px 16px
+    );
+}
+
+/* Under the session row, at its name: the session has launched nothing yet. */
+.cv-agents-none {
+    padding: 2px 0 2px 35px;
+}
+
+/* A section of the list under the tree (the earlier agents, later the background tasks): a
+ * full-width rule, then a title in the "78 agents" header's look. A flat button, not a box: it
+ * reads as a title, and is a button only for the keyboard and aria-expanded. */
+.cv-agents-section {
+    margin-top: 8px;
+    border-top: 1px solid var(--colorNeutralStroke2);
+    padding-top: 4px;
+}
+.cv-agents-section-toggle {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    margin: 0;
+    padding: 2px 4px 2px 0;
+    border: none;
+    border-radius: var(--borderRadiusMedium);
+    background: none;
+    color: var(--colorNeutralForeground3);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+    cursor: pointer;
+}
+.cv-agents-section-toggle:hover {
+    background-color: var(--colorSubtleBackgroundHover);
+}
+.cv-agents-section-toggle:focus {
+    outline: none;
+}
+.cv-agents-section-toggle:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: -2px;
+}
+/* The chevron where a row's twisty sits, turning the same way. */
+.cv-agents-section-toggle > .cv-icon {
+    flex-shrink: 0;
+    margin-inline: 1px; /* 16px wide, as the twisty */
+    transition: transform var(--durationFaster) var(--curveEasyEase);
+}
+.cv-agents-section-toggle[aria-expanded='true'] > .cv-icon {
+    transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+    .cv-agents-section-toggle > .cv-icon {
+        transition: none;
+    }
+}
+
+/* The session's page: its state line, then the agents' counts. */
+.cv-agents-session {
+    padding-top: 6px;
+}
+.cv-agents-session-state {
+    padding-bottom: 8px;
+    color: var(--colorNeutralForeground2);
+}
+.cv-agents-session-count {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-block: 2px;
+    font-variant-numeric: tabular-nums;
+}
+/* The running colour without the blink: a count, not something alive. */
+.cv-agents-dot.working {
+    color: var(--colorBrandBackground);
+}
+
+/* The whole row opens the agent's detail (its `>` is the keyboard's way in). */
 .cv-agents-row {
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    padding-block: 4px;
-    border-bottom: 1px solid var(--colorNeutralStroke3);
+    padding: 4px 2px 4px 0;
+    border-radius: var(--borderRadiusMedium);
+    cursor: pointer;
+}
+.cv-agents-row:hover {
+    background-color: var(--colorSubtleBackgroundHover);
+}
+/* Shown on hover and focus only, by opacity: it keeps its room, so the row never shifts, and it
+ * stays in the tab order, so the keyboard can reach it and reveal it. A row with nothing to show
+ * keeps the same width empty, so every `>` lines up. */
+.cv-icon-btn.cv-agents-link,
+.cv-icon-btn.cv-agents-row-action {
+    opacity: 0;
+}
+.cv-agents-row:hover .cv-agents-link,
+.cv-agents-row:focus-within .cv-agents-link,
+.cv-agents-row:hover .cv-agents-row-action,
+.cv-agents-row:focus-within .cv-agents-row-action {
+    opacity: 1;
+}
+.cv-agents-link-space {
+    flex-shrink: 0;
+    width: 22px;
 }
 /* The branch toggle, one text line tall like the dot; a row with no children keeps the same
  * width empty so every name starts at the same place. */
@@ -155,14 +259,20 @@ cv-agents-panel[overlay] {
     border-radius: 50%;
     background: currentColor;
 }
-.cv-agents-dot.active {
+.cv-agents-dot.running {
     color: var(--colorBrandBackground);
     animation: dotBlink 1s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-    .cv-agents-dot.active {
+    .cv-agents-dot.running {
         animation: none;
     }
+}
+.cv-agents-dot.done {
+    color: var(--colorStatusSuccessForeground1, #107c10);
+}
+.cv-agents-dot.failed {
+    color: var(--colorStatusDangerForeground1, #d13438);
 }
 .cv-agents-main {
     flex: 1;
@@ -180,6 +290,7 @@ cv-agents-panel[overlay] {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-weight: var(--fontWeightSemibold);
     color: var(--colorNeutralForeground1);
 }
 /* cv-elapsed carries the transcript badge's margin and dimming; here it is a column. */
@@ -212,9 +323,8 @@ cv-elapsed.cv-agents-time {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.cv-agents-actions {
-    display: flex;
-    flex-shrink: 0;
+.cv-agents-now.failed {
+    color: var(--colorStatusDangerForeground1, #d13438);
 }
 
 .cv-agents-detail-head {

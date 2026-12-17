@@ -18,7 +18,10 @@ import { truncate } from '../helpers/format';
 import { ToolRenderer, type ClipMode } from './base';
 import { state as appState } from '../../core/state';
 import { formatDuration, formatTokens } from '../helpers/format';
-import type { AskQuestion } from '../../core/types';
+import { bridge } from '../../core/bridge';
+import { Msg } from '../../core/bridge-messages';
+import { detachTarget, isTaskRunning } from '../../core/agents-panel';
+import type { AskQuestion, SubagentDetachNotification } from '../../core/types';
 
 interface TodoItem {
     content?: string;
@@ -285,18 +288,46 @@ export class AgentRenderer extends ToolRenderer {
         }${badge}`;
     }
     protected override renderHeaderActions(): TemplateResult | typeof nothing {
-        return html`<button
-            class="cv-icon-btn"
-            type="button"
-            data-tip="Open in the agents panel"
-            aria-label="Open in the agents panel"
-            @click=${(e: Event) => {
-                e.stopPropagation();
-                this.host.openAgent();
-            }}
-        >
-            <span class="cv-icon cv-icon-chevron-right"></span>
-        </button>`;
+        const task = this._activeTask();
+        const desc = String(this.host.input.description ?? '');
+        // The drawer's detail header rule: a foreground agent still running.
+        const detachable = task
+            ? detachTarget({
+                  running: isTaskRunning(task.status),
+                  background: task.background,
+                  toolUseId: this.host.toolUseId,
+              })
+            : undefined;
+        return html`${
+                detachable
+                    ? html`<button
+                          class="cv-icon-btn cv-agent-detach"
+                          type="button"
+                          data-tip="Run in background"
+                          aria-label=${`Run ${desc} in background`}
+                          @click=${(e: Event) => {
+                              e.stopPropagation();
+                              bridge.sendNotification<SubagentDetachNotification>(
+                                  Msg.fromWebView.chat.subagentDetach,
+                                  { toolUseId: detachable },
+                              );
+                          }}
+                      >
+                          <span class="cv-icon cv-icon-arrow-minimize"></span>
+                      </button>`
+                    : nothing
+            }<button
+                class="cv-icon-btn"
+                type="button"
+                data-tip="Open in the agents panel"
+                aria-label="Open in the agents panel"
+                @click=${(e: Event) => {
+                    e.stopPropagation();
+                    this.host.openAgent();
+                }}
+            >
+                <span class="cv-icon cv-icon-chevron-right"></span>
+            </button>`;
     }
 }
 

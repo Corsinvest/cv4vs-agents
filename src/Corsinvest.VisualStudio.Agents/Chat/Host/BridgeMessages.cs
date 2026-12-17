@@ -261,6 +261,9 @@ internal static class BridgeMessages
             public const string BackgroundTasks = "background_tasks";
             /// <summary>Response to get_compact_summary: a compaction's full summary text.</summary>
             public const string CompactSummaryResult = "compact_summary_result";
+            /// <summary>The session's title, as the pane toolbar shows it (custom, AI-generated or
+            /// last prompt); null when it has none. Sent on every change and once at start.</summary>
+            public const string SessionTitle = "chat_session_title";
         }
 
         /// <summary>UI bits (app-level state, not the WebView2 control).</summary>

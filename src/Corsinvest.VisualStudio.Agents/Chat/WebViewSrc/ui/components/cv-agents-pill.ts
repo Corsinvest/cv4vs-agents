@@ -24,8 +24,10 @@ export class CvAgentsPill extends LitElement {
             padding-inline: 8px;
             min-width: 0;
         }
+        /* Plain text, brighter than the effort tag's grey: a tag of its own would sit inside the
+           button's focus and hover box, a box in a box, since the tag is all the button holds. */
         .idle {
-            color: var(--colorNeutralForeground3);
+            color: var(--colorNeutralForeground2);
         }
         .active {
             color: var(--colorBrandForeground1);

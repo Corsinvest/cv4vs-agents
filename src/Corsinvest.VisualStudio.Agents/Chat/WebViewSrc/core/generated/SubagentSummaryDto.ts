@@ -13,4 +13,5 @@ export interface SubagentSummaryDto {
     finished: boolean;
     startedAt: string;
     updatedAt: string;
+    tokens?: number;
 }

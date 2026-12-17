@@ -143,6 +143,7 @@ export const Msg = {
             subagentUpdated: 'subagent_updated',
             backgroundTasks: 'background_tasks',
             compactSummaryResult: 'compact_summary_result',
+            sessionTitle: 'chat_session_title',
         },
         ui: {
             init: 'ui_init',

@@ -741,8 +741,9 @@ internal sealed partial class SessionManager
     }
 
     /// <summary>The sub-agents of a session, one per subagents/agent-&lt;id&gt;.meta.json, oldest
-    /// first. Times are file attributes (the meta's creation, the transcript's last write): the
-    /// transcripts are never opened. A malformed sidecar is skipped; any other failure gives [].</summary>
+    /// first. Times are file attributes (the meta's creation, the transcript's last write); a
+    /// finished agent's transcript is opened for its tail window only, for the tokens. A malformed
+    /// sidecar is skipped; any other failure gives [].</summary>
     public SubagentSummaryDto[] ListSubagents(string sessionId)
     {
         if (!IsSafePathToken(sessionId)) { return []; }
@@ -758,6 +759,7 @@ internal sealed partial class SessionManager
                     var meta = JObject.Parse(File.ReadAllText(file, Encoding.UTF8));
                     var agentId = AgentIdFromMetaFile(file);
                     var transcript = Path.Combine(dir, $"agent-{agentId}.jsonl");
+                    var finished = meta.Val("finished", false);
                     result.Add(new SubagentSummaryDto
                     {
                         AgentId = agentId,
@@ -766,7 +768,9 @@ internal sealed partial class SessionManager
                         Description = meta.Val("description", ""),
                         AgentType = meta.Val("agentType", ""),
                         SpawnDepth = meta.Val("spawnDepth", 1),
-                        Finished = meta.Val("finished", false),
+                        Finished = finished,
+                        // An agent that never finished has no total: the CLI reports none for it.
+                        Tokens = finished && File.Exists(transcript) ? FinalAgentTokens(transcript) : null,
                         // The CLI rewrites the meta when the agent ends, so its creation time is the
                         // end; the transcript is created when the agent starts.
                         StartedAt = File.GetCreationTimeUtc(File.Exists(transcript) ? transcript : file)
@@ -786,6 +790,42 @@ internal sealed partial class SessionManager
             return [.. result];
         }
         catch (Exception ex) { log.LogException("SessionManager.ListSubagents", ex); return []; }
+    }
+
+    /// <summary>What the CLI reports as an Agent run's tokens: input, cache and output of the last
+    /// assistant message, read from the transcript's tail window only. Null when the window holds
+    /// no assistant line, when that line does not parse (a line longer than the window, or one
+    /// still being written: an earlier one would understate the total), or when it counts zero.</summary>
+    internal static long? FinalAgentTokens(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var size = fs.Length;
+            if (size == 0) { return null; }
+            var lines = ReadWindow(fs, Math.Max(0, size - LiteReadWindowBytes), dropPartialFirstLine: size > LiteReadWindowBytes);
+            for (var i = lines.Length - 1; i >= 0; i--)
+            {
+                var line = lines[i];
+                // Not IsType: it reads the first "type" in the line, and a sub-agent's line puts
+                // "message" (with its own "type":"message") before the top-level one.
+                if (line.Length == 0 || line.IndexOf("\"assistant\"", StringComparison.Ordinal) < 0) { continue; }
+                JObject obj;
+                try { obj = JObject.Parse(line); }
+                catch { return null; }
+                if (obj.Val("type", "") != "assistant") { continue; }
+                var usage = obj["message"]?["usage"];
+                if (usage is null) { return null; }
+                var total = usage.Val("input_tokens", 0L)
+                          + usage.Val("cache_creation_input_tokens", 0L)
+                          + usage.Val("cache_read_input_tokens", 0L)
+                          + usage.Val("output_tokens", 0L);
+                return total > 0 ? total : (long?)null;
+            }
+            return null;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Read a whole sub-agent transcript (subagents/agent-<agentId>.jsonl) into a
