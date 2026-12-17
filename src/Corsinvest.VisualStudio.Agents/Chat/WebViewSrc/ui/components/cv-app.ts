@@ -56,6 +56,7 @@ import {
     levelAttach,
     mergeAgentSteps,
     replyTarget,
+    topLevelToolId,
     type AgentRef,
     type AgentRows,
 } from '../../core/agents-panel';
@@ -110,6 +111,12 @@ import { turnErrorLabel, turnErrorDetail, isUserAbort } from '../../core/turn-er
 import { parseLocalCommandOutput } from '../../core/slash-commands';
 
 let _entryIdSeq = 0;
+
+/** Upper bound on the history pages one "Show in chat" will pull in looking for a row. */
+const REVEAL_MAX_PAGES = 100;
+const REVEAL_SETTLE_TRIES = 100;
+/** Matches the cv-flash animation in chat.css. */
+const FLASH_MS = 1200;
 
 /** Notice key for the "CLI process exited" row, so a restart clears exactly that one. */
 const CLI_EXITED_KEY = 'cli-exited';
@@ -343,6 +350,7 @@ export class CvApp extends LitElement {
         window.addEventListener('keydown', this._onGlobalEsc);
         // An Agent row in the chat clicked: the drawer opens on that agent.
         this.addEventListener('agent-open', this._onAgentOpen as EventListener);
+        this.addEventListener('agent-show-in-chat', this._onAgentShowInChat as EventListener);
         // A compact separator's <details> opened for the first time: fetch the summary
         // (lazy, cached via the entry's `loaded` flag: collapse/re-expand doesn't refetch).
         this.addEventListener('compact-expand', this._onCompactExpand as EventListener);
@@ -703,6 +711,8 @@ export class CvApp extends LitElement {
                 appState.oldestLoadedOffset = -1;
                 appState.hasMoreHistory = false;
                 appState.loadingOlder = false;
+                // A reveal still paging belongs to the session that went.
+                this._revealToken++;
                 appState.contextUsage = null;
                 appState.cacheAnchorMs = null;
                 appState.cacheCompactedMs = null;
@@ -1171,6 +1181,7 @@ export class CvApp extends LitElement {
         }
         window.removeEventListener('keydown', this._onGlobalEsc);
         this.removeEventListener('agent-open', this._onAgentOpen as EventListener);
+        this.removeEventListener('agent-show-in-chat', this._onAgentShowInChat as EventListener);
         this.removeEventListener('compact-expand', this._onCompactExpand as EventListener);
         this.removeEventListener('model-switched', this._onModelSwitched as EventListener);
         this.removeEventListener('pending-remove', this._onPendingRemove as EventListener);
@@ -1321,7 +1332,7 @@ export class CvApp extends LitElement {
         if (!this._canLoadOlder() || el.scrollTop > 200) {
             return;
         }
-        this._loadOlder();
+        void this._loadOlder();
     };
 
     /** A wheel turned up over a list too short to scroll, which fires no scroll event: with tool
@@ -1334,7 +1345,7 @@ export class CvApp extends LitElement {
         }
         this._autoFillPages = 0;
         if (el.scrollHeight <= el.clientHeight) {
-            this._loadOlder();
+            void this._loadOlder();
         }
     };
 
@@ -1384,13 +1395,13 @@ export class CvApp extends LitElement {
     }
 
     /** Fetch the page before the oldest one held, and prepend it anchored. */
-    private _loadOlder(): void {
+    private _loadOlder(): Promise<void> {
         const sessionId = appState.currentSessionId;
         if (!sessionId || !this._canLoadOlder()) {
-            return;
+            return Promise.resolve();
         }
         appState.loadingOlder = true;
-        bridge
+        return bridge
             .sendRequest(GetHistoryReq, {
                 sessionId,
                 beforeOffset: appState.oldestLoadedOffset,
@@ -1442,7 +1453,7 @@ export class CvApp extends LitElement {
                         return;
                     }
                     this._autoFillPages++;
-                    this._loadOlder();
+                    void this._loadOlder();
                 }),
             ),
         );
@@ -1967,6 +1978,148 @@ export class CvApp extends LitElement {
             toolUseId,
         });
     };
+
+    /** The drawer's "Show in chat". A second click while one is still loading pages replaces it:
+     *  the user's latest intent wins, and the older loop stops at its next check. */
+    private _onAgentShowInChat = (e: CustomEvent<{ toolUseId?: string }>): void => {
+        const toolUseId = e.detail?.toolUseId;
+        if (toolUseId) {
+            void this._revealAgentRow(toolUseId);
+        }
+    };
+
+    private _revealToken = 0;
+    private _flashTimer = 0;
+    private _flashEl: HTMLElement | null = null;
+
+    /** Wait for a page fetch already in flight (ours or a scroll's) to finish landing. */
+    private async _settleOlder(): Promise<void> {
+        for (let i = 0; i < REVEAL_SETTLE_TRIES && appState.loadingOlder; i++) {
+            await new Promise<void>((r) => window.setTimeout(r, 50));
+        }
+        await this.updateComplete;
+    }
+
+    /** Scroll the chat to the top-level Agent row holding `toolUseId` (a nested agent shows its
+     *  ancestor's row, the only one the chat draws) and flash it. Older pages are loaded until
+     *  it turns up, the history runs out, a page brings nothing new, or the page cap is hit.
+     *  False when the row is not in the conversation (a compact may have taken it). */
+    private async _revealAgentRow(toolUseId: string): Promise<boolean> {
+        const token = ++this._revealToken;
+        const session = appState.currentSessionId;
+        // A newer click, or a session swap, makes everything this loop does moot.
+        const stale = (): boolean =>
+            token !== this._revealToken || appState.currentSessionId !== session;
+        const find = (): string | null => topLevelToolId(this._transcript.entries, toolUseId);
+        let rowId = find();
+        // The first page may not have landed yet: its offset is what _canLoadOlder reads.
+        for (
+            let i = 0;
+            !rowId && i < REVEAL_SETTLE_TRIES / 2 && appState.oldestLoadedOffset < 0;
+            i++
+        ) {
+            await new Promise<void>((r) => window.setTimeout(r, 50));
+            if (stale()) {
+                return false;
+            }
+            rowId = find();
+        }
+        for (let pages = 0; !rowId; pages++) {
+            await this._settleOlder();
+            if (stale()) {
+                return false;
+            }
+            rowId = find();
+            if (rowId || pages >= REVEAL_MAX_PAGES || !this._canLoadOlder()) {
+                break;
+            }
+            const before = appState.oldestLoadedOffset;
+            await this._loadOlder();
+            await this._settleOlder();
+            if (stale()) {
+                return false;
+            }
+            rowId = find();
+            // A page that moved the offset nowhere would be asked for again forever.
+            if (!rowId && appState.oldestLoadedOffset === before) {
+                break;
+            }
+        }
+        const lookup = (): HTMLElement | null =>
+            rowId
+                ? (this._messagesEl?.querySelector<HTMLElement>(
+                      `cv-tool-row[data-tool-use-id="${CSS.escape(rowId)}"]`,
+                  ) ?? null)
+                : null;
+        const el = lookup();
+        // Over the chat, the drawer would hide both the row and the notice.
+        if (this._agentsOpen && this._agentsPanel?.overlay) {
+            this._agentsOpen = false;
+            await this.updateComplete;
+            if (stale()) {
+                return false;
+            }
+        }
+        if (!el || !rowId) {
+            this._systemNotices?.push({
+                key: 'agent-row-gone',
+                severity: 'info',
+                message: "This agent's row is no longer in the conversation",
+            });
+            return false;
+        }
+        // A page still settling re-applies its distance from the bottom on every resize, which
+        // would pull the row back out of view.
+        for (const ro of this._prependObservers) {
+            ro.disconnect();
+        }
+        el.scrollIntoView({ block: 'center' });
+        this._flash(el, rowId);
+        // content-visibility estimates and the end of the anchoring class can move the row after
+        // the first jump: correct once, only if it drifted.
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+                const box = this._messagesEl?.getBoundingClientRect();
+                const r = el.getBoundingClientRect();
+                if (
+                    !stale() &&
+                    box &&
+                    el.dataset.toolUseId === rowId &&
+                    Math.abs(r.top + r.height / 2 - (box.top + box.height / 2)) > 24
+                ) {
+                    el.scrollIntoView({ block: 'center' });
+                }
+            }),
+        );
+        return true;
+    }
+
+    /** Restart the class, so a second flash on the same row is seen too. */
+    private _flash(el: HTMLElement, toolUseId: string): void {
+        window.clearTimeout(this._flashTimer);
+        this._flashEl?.classList.remove('cv-flash');
+        el.classList.remove('cv-flash');
+        void el.offsetWidth;
+        el.classList.add('cv-flash');
+        this._flashEl = el;
+        this._flashTimer = window.setTimeout(() => {
+            el.classList.remove('cv-flash');
+            this._flashEl = null;
+        }, FLASH_MS);
+        // Lit reuses unkeyed nodes: if this one now shows another row, the flash is not its.
+        const watch = (): void => {
+            if (this._flashEl !== el) {
+                return;
+            }
+            if (el.dataset.toolUseId !== toolUseId) {
+                el.classList.remove('cv-flash');
+                this._flashEl = null;
+                return;
+            }
+            requestAnimationFrame(watch);
+        };
+        requestAnimationFrame(watch);
+    }
 
     /** Opening the drawer runs the dialog's focusing steps, which move focus onto its first
      *  focusable element: hand it back, so the caret stays where the user types. */

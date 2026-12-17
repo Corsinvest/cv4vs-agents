@@ -15,6 +15,7 @@ import {
     levelAttach,
     pillState,
     replyTarget,
+    topLevelToolId,
     visibleTree,
     type AgentRow,
     type PastSubagent,
@@ -622,4 +623,17 @@ test('reply order: parent first, then a running deep agent whose row has no agen
     assert.equal(replyTarget(true, true, true), 'merge');
     // Had it gone aside before the row was reachable, the next pass grafts it into the open row.
     assert.equal(levelAttach(true, true, true), 'graft');
+});
+
+test('topLevelToolId: the row itself, or the top-level ancestor of a nested one', () => {
+    const grand = tool('g');
+    const child = { ...tool('c'), children: { items: [grand] } } as UiEntry;
+    const top = { ...tool('t'), children: { items: [child] } } as UiEntry;
+    const other = tool('o');
+    const list = [text('user', 'hi'), top, other];
+    assert.equal(topLevelToolId(list, 't'), 't');
+    assert.equal(topLevelToolId(list, 'c'), 't');
+    assert.equal(topLevelToolId(list, 'g'), 't');
+    assert.equal(topLevelToolId(list, 'o'), 'o');
+    assert.equal(topLevelToolId(list, 'missing'), null);
 });

@@ -548,3 +548,21 @@ export function crumbLevels(depth: number, max = 3): Array<number | 'gap'> {
     }
     return [0, 'gap', depth - 2, depth - 1];
 }
+
+/** The top-level tool row that holds `toolUseId`: the row itself, or the ancestor a nested
+ *  agent hangs under. The chat draws only top-level rows, so that is the one to scroll to.
+ *  Null when no tool row in the list holds it. */
+export function topLevelToolId(entries: readonly UiEntry[], toolUseId: string): string | null {
+    const holds = (list: readonly UiEntry[]): boolean =>
+        list.some(
+            (e) =>
+                e.kind === 'tool' &&
+                (e.toolUseId === toolUseId || (!!e.children && holds(e.children.items))),
+        );
+    for (const e of entries) {
+        if (e.kind === 'tool' && holds([e])) {
+            return e.toolUseId;
+        }
+    }
+    return null;
+}

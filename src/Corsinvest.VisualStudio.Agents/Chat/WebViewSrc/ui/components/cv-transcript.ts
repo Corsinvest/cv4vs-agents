@@ -156,6 +156,7 @@ function renderMessage(e: Exclude<UiEntry, UiToolEntry | UiThinkingEntry>, ctx: 
 function renderToolRow(e: UiToolEntry, ctx: EntryContext, hidden: boolean) {
     return html`<cv-tool-row
         ?hidden=${hidden}
+        data-tool-use-id=${e.toolUseId}
         .data=${e.data}
         .status=${e.status}
         .result=${e.result}

@@ -854,3 +854,30 @@ cv-message[msg-role="user"] .cv-msg-actions {
 .cv-tool-wrap:hover .cv-agent-totals { opacity: 0.7; }
 /* The figures brighter and heavier than the units, as in the turn metrics under a response. */
 .cv-agent-totals .v { color: var(--colorNeutralForeground2); font-weight: 600; }
+
+/* "Show in chat" from the agents drawer: on our own element, never a fluent-* one. */
+cv-tool-row.cv-flash {
+    /* The element is inline by default, and an inline box does not draw a block's background. */
+    display: block;
+    border-radius: var(--borderRadiusMedium);
+    animation: cvFlash 1.2s ease-out;
+}
+@keyframes cvFlash {
+    0%,
+    40% {
+        background: color-mix(in srgb, var(--colorBrandBackground) 28%, transparent);
+        outline: 1px solid var(--colorBrandStroke1);
+    }
+    100% {
+        background: transparent;
+        outline: 1px solid transparent;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    /* No motion: the highlight stays for the same 1.2 s (the class is removed by timer). */
+    cv-tool-row.cv-flash {
+        animation: none;
+        background: color-mix(in srgb, var(--colorBrandBackground) 28%, transparent);
+        outline: 1px solid var(--colorBrandStroke1);
+    }
+}
