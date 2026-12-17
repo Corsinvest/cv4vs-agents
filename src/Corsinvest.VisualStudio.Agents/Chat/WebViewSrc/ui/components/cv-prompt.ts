@@ -59,7 +59,7 @@ import './cv-attach-menu';
 import './cv-attach-chip';
 import './cv-context-gauge';
 import './cv-ide-context-badge';
-import './cv-subagent-chip';
+import './cv-agents-pill';
 import './cv-remote-chip';
 import './cv-model-list';
 import './cv-model-selector';
@@ -2059,7 +2059,7 @@ export class CvPrompt extends LitElement implements CommandHost {
                             @recording-start=${this._onMicStart}
                             @recording-end=${this._onMicEnd}
                         ></cv-mic-button>
-                        <cv-subagent-chip .tasks=${this._subagentTasks}></cv-subagent-chip>
+                        <cv-agents-pill .tasks=${this._subagentTasks}></cv-agents-pill>
                         <!-- Before the file chip, not after: that one is the only item here that
                              resizes (it absorbs the row's spare width), so anything past it moves
                              on every editor change. -->

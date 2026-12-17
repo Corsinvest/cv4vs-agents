@@ -1,0 +1,104 @@
+/*
+ * SPDX-FileCopyrightText: Copyright Corsinvest Srl
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+import { LitElement, html, css, nothing } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+import { state as appState } from '../../core/state';
+import { StateSubscriptions } from '../../core/state-subscriptions';
+import { buildAgentRows, pillState } from '../../core/agents-panel';
+import type { SubagentTask } from '../../core/types';
+
+/**
+ * Composer toolbar pill for the sub-agents of the session, live and past. Same button as the
+ * model trigger beside it; it only announces the drawer, which cv-app opens on the event.
+ */
+@customElement('cv-agents-pill')
+export class CvAgentsPill extends LitElement {
+    static override styles = css`
+        :host {
+            display: contents;
+        }
+        .trigger {
+            font-size: var(--fontSizeBase200);
+            padding-inline: 8px;
+            min-width: 0;
+        }
+        .idle {
+            color: var(--colorNeutralForeground3);
+        }
+        .active {
+            color: var(--colorBrandForeground1);
+        }
+        .dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            margin-inline-end: 6px;
+            border-radius: 50%;
+            background: currentColor;
+            animation: pulse 1.4s ease-in-out infinite;
+        }
+        @keyframes pulse {
+            50% {
+                opacity: 0.3;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .dot {
+                animation: none;
+            }
+        }
+    `;
+
+    @property({ attribute: false }) tasks: SubagentTask[] = [];
+
+    private readonly _subs = new StateSubscriptions(this);
+
+    constructor() {
+        super();
+        this._subs.rerenderOn('pastSubagents');
+    }
+
+    private _onClick = (): void => {
+        this.dispatchEvent(
+            new CustomEvent('agents-panel-toggle', { bubbles: true, composed: true }),
+        );
+    };
+
+    override render() {
+        const rows = buildAgentRows(this.tasks, appState.pastSubagents);
+        const state = pillState(rows);
+        if (state.kind === 'hidden') {
+            return nothing;
+        }
+        const working = rows.running.length;
+        const finished = rows.finished.length;
+        const tip = `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished · Click to open`;
+        return html`
+            <fluent-button
+                class="trigger"
+                aria-label=${tip}
+                data-tip=${tip}
+                appearance="subtle"
+                size="small"
+                @click=${this._onClick}
+            >
+                ${
+                    state.kind === 'active'
+                        ? html`<span class="active"
+                              ><span class="dot"></span>${state.count}
+                              ${state.count === 1 ? 'agent' : 'agents'}</span
+                          >`
+                        : html`<span class="idle">Agents</span>`
+                }
+            </fluent-button>
+        `;
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'cv-agents-pill': CvAgentsPill;
+    }
+}
