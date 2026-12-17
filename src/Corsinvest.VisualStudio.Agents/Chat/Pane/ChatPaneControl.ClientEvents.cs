@@ -823,7 +823,6 @@ public partial class ChatPaneControl
         => Dispatcher.Invoke(() =>
         {
             _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared, null);
-            _shownSessionId = null;
             SetSessionTitle(null);
         });
 

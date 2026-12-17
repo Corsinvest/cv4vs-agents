@@ -80,7 +80,6 @@ public partial class ChatPaneControl : PaneControlBase
     public override void NewSession()
     {
         _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared, null);
-        _shownSessionId = null;
         SetSessionTitle(null); // fresh chat: no title until the first turn generates one
         // Here rather than in OnProcessStarted alone: the respawn kills the old process with its
         // transport detached, so if the new one fails to start no event arrives at all and the
@@ -105,9 +104,9 @@ public partial class ChatPaneControl : PaneControlBase
         if (string.IsNullOrEmpty(sessionId) || _client == null) { return; }
         // Clear first, on the click itself: the read below is off-thread now, and the transcript
         // would otherwise sit there showing the old session while the new one loads.
-        _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared,
-                      new Contracts.ClearedNotification { SameSession = sessionId == _shownSessionId });
-        _shownSessionId = sessionId;
+        // Never SameSession, even when the pick is the session on screen: reopening it from the
+        // history is a fresh start, and the drawer closes as for any other.
+        _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared, new Contracts.ClearedNotification());
         AbandonTurnState();
         // Two picks in a row are two reads in flight, finishing in whatever order the file sizes
         // decide rather than in click order.
@@ -383,10 +382,6 @@ public partial class ChatPaneControl : PaneControlBase
     // session instead of a fresh one, used to land a fork in its own pane.
     private string _startupSessionId;
 
-    /// <summary>The session the WebView shows, as of the last chat_cleared sent: what
-    /// SameSession compares with. Not _client.SessionId, which only moves once a resume starts,
-    /// so two quick picks would compare against the one before both.</summary>
-    private string _shownSessionId;
     // What to put in the composer once the pane loads: a fork's forked-at message, or what a
     // context-menu entry had for a chat that was not open yet.
     private Contracts.SetComposerNotification _startupComposer;
@@ -649,7 +644,6 @@ public partial class ChatPaneControl : PaneControlBase
                 }
                 _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared,
                               new Contracts.ClearedNotification { SameSession = true });
-                _shownSessionId = sid;
                 SendHistoryPage(page, sid);
             }
             catch (Exception ex)
@@ -696,7 +690,6 @@ public partial class ChatPaneControl : PaneControlBase
         if (_disposed) { _log.Debug(() => "load: pane closed mid-read: init abandoned"); return; }
 
         _bridge.Send(BridgeMessages.ToWebView.Chat.Cleared, null);
-        _shownSessionId = _startupSessionId;
         _log.Info($"load: InitAsync sessionId={_startupSessionId ?? "(none)"} (mode={permMode ?? "cli default"})");
 
         // Before the history, never after: those rows shorten their paths against the working

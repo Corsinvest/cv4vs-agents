@@ -18,10 +18,8 @@ import { truncate } from '../helpers/format';
 import { ToolRenderer, type ClipMode } from './base';
 import { state as appState } from '../../core/state';
 import { formatDuration, formatTokens } from '../helpers/format';
-import { bridge } from '../../core/bridge';
-import { Msg } from '../../core/bridge-messages';
-import { detachTarget, isTaskRunning } from '../../core/agents-panel';
-import type { AskQuestion, SubagentDetachNotification } from '../../core/types';
+import { detachTarget, isTaskRunning, stripStatusVerb } from '../../core/agents-panel';
+import type { AskQuestion } from '../../core/types';
 
 interface TodoItem {
     content?: string;
@@ -282,7 +280,7 @@ export class AgentRenderer extends ToolRenderer {
         )}${
             last
                 ? html`<span class="cv-agent-last" data-tip=${last}
-                      >${truncate(last.replace(/^running\s+/i, ''), 40)}</span
+                      >${truncate(stripStatusVerb(last), 40)}</span
                   >`
                 : nothing
         }${badge}`;
@@ -307,10 +305,7 @@ export class AgentRenderer extends ToolRenderer {
                           aria-label=${`Run ${desc} in background`}
                           @click=${(e: Event) => {
                               e.stopPropagation();
-                              bridge.sendNotification<SubagentDetachNotification>(
-                                  Msg.fromWebView.chat.subagentDetach,
-                                  { toolUseId: detachable },
-                              );
+                              this.host.detachAgent(detachable);
                           }}
                       >
                           <span class="cv-icon cv-icon-arrow-minimize"></span>

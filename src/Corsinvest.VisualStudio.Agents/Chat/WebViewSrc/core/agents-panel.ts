@@ -10,8 +10,6 @@ import type {
     UiToolEntry,
 } from './types';
 
-export type PastSubagent = SubagentSummaryDto;
-
 export interface AgentRow {
     key: string; // stable: toolUseId, else taskId (live) or agentId (past)
     agentId?: string; // opens the detail; absent for a live task not yet linked
@@ -35,14 +33,6 @@ export interface AgentRow {
 
 export type AgentOutcome = 'failed' | 'stopped';
 
-export interface AgentRows {
-    running: AgentRow[];
-    finished: AgentRow[];
-    /** Every row in one tree, top level oldest first: the drawer's list. Its own copies, so a
-     *  row's parent here may be in the other group. */
-    tree: AgentRow[];
-}
-
 const ENDED_STATUSES = new Set(['killed', 'completed', 'failed', 'stopped']);
 
 const parseTime = (iso: string | undefined): number | undefined => {
@@ -57,8 +47,9 @@ const startOf = (r: AgentRow): number => r.startedAt ?? r.endedAt ?? 0;
 
 const cmpKey = (a: AgentRow, b: AgentRow) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
-export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): AgentRows {
-    const pastByTool = new Map<string, PastSubagent>();
+/** Every agent in one tree, depth first, each level oldest first: the drawer's list. */
+export function buildAgentRows(live: SubagentTask[], past: SubagentSummaryDto[]): AgentRow[] {
+    const pastByTool = new Map<string, SubagentSummaryDto>();
     for (const p of past) {
         if (p.toolUseId) {
             pastByTool.set(p.toolUseId, p);
@@ -71,7 +62,7 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
     const keyOfAgent = new Map<string, string>();
     const parentTaskOf = new Map<string, string | undefined>();
     const parentAgentOf = new Map<string, string | undefined>();
-    const linkedPast = new Set<PastSubagent>();
+    const linkedPast = new Set<SubagentSummaryDto>();
 
     for (const t of live) {
         const p = t.toolUseId ? pastByTool.get(t.toolUseId) : undefined;
@@ -85,7 +76,7 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
         }
         keyOfTask.set(t.taskId, key);
         parentTaskOf.set(key, t.parentTaskId);
-        const running = !ENDED_STATUSES.has(t.status ?? '');
+        const running = isTaskRunning(t.status);
         const outcome: AgentOutcome | undefined =
             t.status === 'failed'
                 ? 'failed'
@@ -148,76 +139,66 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
         );
     }
 
-    const group = (src: AgentRow[], cmp: (a: AgentRow, b: AgentRow) => number): AgentRow[] => {
-        // Copies: a row sits in its group and in the tree, with a parent and depth in each.
-        const list = src.map((r) => ({ ...r }));
-        const byKey = new Map(list.map((r) => [r.key, r]));
-        // A parent in the other list does not count: the row is top level in its own.
-        for (const r of list) {
-            const parent = parentOf.get(r.key);
-            r.parentKey = parent && parent !== r.key && byKey.has(parent) ? parent : undefined;
-        }
-        // A row on a parent cycle goes to the top level, which breaks the cycle.
-        const onCycle: AgentRow[] = [];
-        for (const r of list) {
-            let cur = byKey.get(r.parentKey ?? '');
-            for (let hops = 0; cur && hops <= list.length; hops++) {
-                if (cur === r) {
-                    onCycle.push(r);
-                    break;
-                }
-                cur = byKey.get(cur.parentKey ?? '');
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+    for (const r of rows) {
+        const parent = parentOf.get(r.key);
+        r.parentKey = parent && parent !== r.key && byKey.has(parent) ? parent : undefined;
+    }
+    // A row on a parent cycle goes to the top level, which breaks the cycle.
+    const onCycle: AgentRow[] = [];
+    for (const r of rows) {
+        let cur = byKey.get(r.parentKey ?? '');
+        for (let hops = 0; cur && hops <= rows.length; hops++) {
+            if (cur === r) {
+                onCycle.push(r);
+                break;
             }
+            cur = byKey.get(cur.parentKey ?? '');
         }
-        for (const r of onCycle) {
-            r.parentKey = undefined;
+    }
+    for (const r of onCycle) {
+        r.parentKey = undefined;
+    }
+    for (const r of rows) {
+        let depth = 0;
+        for (
+            let cur = r.parentKey;
+            cur !== undefined && depth <= rows.length;
+            cur = byKey.get(cur)?.parentKey
+        ) {
+            depth++;
         }
-        for (const r of list) {
-            let depth = 0;
-            for (
-                let cur = r.parentKey;
-                cur !== undefined && depth <= list.length;
-                cur = byKey.get(cur)?.parentKey
-            ) {
-                depth++;
-            }
-            r.depth = depth;
-        }
+        r.depth = depth;
+    }
 
-        const kids = new Map<string | undefined, AgentRow[]>();
-        for (const r of list) {
-            (kids.get(r.parentKey) ?? kids.set(r.parentKey, []).get(r.parentKey)!).push(r);
+    const kids = new Map<string | undefined, AgentRow[]>();
+    for (const r of rows) {
+        (kids.get(r.parentKey) ?? kids.set(r.parentKey, []).get(r.parentKey)!).push(r);
+    }
+    const out: AgentRow[] = [];
+    const walk = (parent: string | undefined) => {
+        for (const r of (kids.get(parent) ?? []).sort(
+            (a, b) => startOf(a) - startOf(b) || cmpKey(a, b),
+        )) {
+            out.push(r);
+            walk(r.key);
         }
-        const out: AgentRow[] = [];
-        const walk = (parent: string | undefined) => {
-            for (const r of (kids.get(parent) ?? []).sort(cmp)) {
-                out.push(r);
-                walk(r.key);
-            }
-        };
-        walk(undefined);
-        return out;
     };
+    walk(undefined);
+    return out;
+}
 
-    return {
-        running: group(
-            rows.filter((r) => r.running),
-            (a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || cmpKey(a, b),
-        ),
-        finished: group(
-            rows.filter((r) => !r.running),
-            (a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0) || cmpKey(a, b),
-        ),
-        tree: group(rows, (a, b) => startOf(a) - startOf(b) || cmpKey(a, b)),
-    };
+export function agentCounts(rows: readonly AgentRow[]): { working: number; finished: number } {
+    const working = rows.filter((r) => r.running).length;
+    return { working, finished: rows.length - working };
 }
 
 export type PillState = { kind: 'hidden' } | { kind: 'idle' } | { kind: 'active'; count: number };
 
-export function pillState(rows: Pick<AgentRows, 'running' | 'finished'>): PillState {
-    return rows.running.length > 0
-        ? { kind: 'active', count: rows.running.length }
-        : rows.finished.length > 0
+export function pillState(counts: { working: number; finished: number }): PillState {
+    return counts.working > 0
+        ? { kind: 'active', count: counts.working }
+        : counts.finished > 0
           ? { kind: 'idle' }
           : { kind: 'hidden' };
 }
@@ -256,19 +237,13 @@ export function detailStackDiff(
     return { entered, left: prev.filter((r) => !after.has(r.key)), resolved };
 }
 
-/**
- * The agent's file, in file order, plus what the row holds that the file did not have yet: steps
- * that arrived live between the read and its answer. A held text without a uuid has nothing to
- * match on, so it is kept only while still streaming (the file has no partial message); a
- * finished one is in the file already and would show twice. A tool both hold keeps what only
- * the live side knows (see keepLive).
- */
 const settled = (s: string): boolean => s === 'done' || s === 'error';
 
-/** The file's copy of a tool, with what the held copy knows that the file cannot: a nested
- *  Agent's steps and showAll (an open detail holds them), its agentId (live it comes only from
- *  task_started), the result's extras, and its status while the file has no result yet (a
- *  result that landed after the read, or a call still running). */
+/** The file's copy of a tool, with what only the held copy knows: a nested Agent's steps, its
+ *  agentId (live it comes only from task_started), the result's extras. Its status too, unless
+ *  the file's is settled: an error with no result is the replay's mark for a call still open
+ *  while the agent runs, and loses to a held copy that settled live. Once the agent has finished
+ *  it is final: the CLI can end an agent without a result for a call made beside its last one. */
 function keepLive(file: UiToolEntry, held: UiToolEntry, running: boolean): UiToolEntry {
     const merged: UiToolEntry = {
         ...file,
@@ -276,11 +251,6 @@ function keepLive(file: UiToolEntry, held: UiToolEntry, running: boolean): UiToo
         agentId: held.agentId ?? file.agentId,
         extras: held.extras ?? file.extras,
     };
-    // While the agent runs, an error with no result is the replay's mark for a tool still open in
-    // the file, not a failure the tool reported: it does not outrank a live row. Once the agent
-    // has finished it is final: the CLI can end an agent without writing a result for a call
-    // made alongside its last one, and that call is interrupted, as history shows it.
-    // Nor does it ever beat a held copy that has settled: a result that came live is real.
     const fileSettled =
         settled(file.status) &&
         !(file.status === 'error' && !file.result && (running || settled(held.status)));
@@ -292,6 +262,8 @@ function keepLive(file: UiToolEntry, held: UiToolEntry, running: boolean): UiToo
     return merged;
 }
 
+/** The agent's file, in file order, plus held steps the read did not have yet. A held text
+ *  without a uuid is kept only while streaming: a finished one is in the file already. */
 export function mergeAgentSteps(
     fromFile: readonly UiEntry[],
     held: readonly UiEntry[],
@@ -329,16 +301,10 @@ export function mergeAgentSteps(
     return out;
 }
 
-/**
- * Which open detail levels to read again after a task event. Only agents at depth 1 stream their
- * steps (measured: the CLI sends assistant/user messages with parent_tool_use_id for those
- * alone); a deeper one reports only task_started / task_progress / task_notification, so its
- * file is the one source of its steps. `task` is the agent the event is about; `parent`, given
- * on its end, the agent that launched it, whose Agent row for it settles in its own file.
- * On its end (`taskEnded`) the task's own detail is read whatever streamed: the final file
- * settles what the live steps left open (a call the CLI never answered). Returns agentIds,
- * without repeats.
- */
+/** The open detail levels (agentIds) to read again after a task event. Only depth-1 agents
+ *  stream their steps (measured: parent_tool_use_id messages come for those alone); a deeper one
+ *  sends task events only, so its file is the one source. On its end the task's file is read
+ *  whatever streamed (it settles calls left open), and so is its parent's, where its row settles. */
 export function detailRefreshTargets(
     stack: readonly AgentRef[],
     task: { agentId: string; toolUseId?: string },
@@ -451,7 +417,6 @@ export class DebouncedReads {
     }
 }
 
-/** One row of a group's tree as the drawer shows it. */
 export interface TreeRow {
     row: AgentRow;
     hasChildren: boolean;
@@ -460,13 +425,8 @@ export interface TreeRow {
     descendants: number;
 }
 
-/**
- * The rows of one group (as buildAgentRows orders them: depth first, each parent before its
- * children) left visible by the expanded branches. A branch is open by default while it or
- * anything under it runs; `overrides` holds the user's own choice per row key, which wins, so a
- * branch the user opened stays open once it finishes. The rows under a collapsed branch are left
- * out, not hidden: a long session holds many and nobody is looking at them.
- */
+/** The rows (in buildAgentRows' order) the expanded branches leave visible. A branch is open
+ *  while anything in it runs, unless `overrides` holds the user's choice for it, which wins. */
 export function visibleTree(
     rows: readonly AgentRow[],
     overrides: ReadonlyMap<string, boolean>,
@@ -518,9 +478,8 @@ export function visibleTree(
     return out;
 }
 
-/** The keys from the top of `key`'s branch down to `key`, root first, through parentKey within
- *  its group: a detail opened from the list starts with its whole path on the stack. Stops at a
- *  parent the group does not hold, and on a cycle. Empty when the key is not in the group. */
+/** The keys from the top of `key`'s branch down to `key`, root first: a detail opened from the
+ *  list starts with its whole path on the stack. Stops at a missing parent and on a cycle. */
 export function ancestorChain(rows: readonly AgentRow[], key: string): string[] {
     const byKey = new Map(rows.map((r) => [r.key, r]));
     const chain: string[] = [];
@@ -535,12 +494,9 @@ export function ancestorChain(rows: readonly AgentRow[], key: string): string[] 
     return chain.reverse();
 }
 
-/**
- * Where an agent file's steps go when its read answers. A row in showAll takes them (an open
- * detail holds it); a row the detail stack names takes them too, opening it: a nested
- * agent's row can arrive with its parent's file after its own read went out. With no row yet
- * they wait aside, if the stack still wants them; otherwise nobody is looking.
- */
+/** Where an agent file's steps go when its read answers: into its row if the row holds all
+ *  steps or the stack names it (a nested row can arrive after its read went out), aside while the
+ *  stack wants an agent with no row yet, else nowhere. */
 export function replyTarget(
     hasRow: boolean,
     rowShowAll: boolean,
@@ -549,12 +505,9 @@ export function replyTarget(
     return hasRow && (rowShowAll || onStack) ? 'merge' : !hasRow && onStack ? 'orphan' : 'drop';
 }
 
-/**
- * What a level of the detail stack needs once rows may have arrived. Opened from the list, all
- * the levels are read at once and answer in any order: a deep agent's Agent row only exists once
- * its parent's file is in. 'graft' moves steps read before the row existed under it; 'open'
- * opens a row that came after its own read was answered, and reads it again.
- */
+/** What a level of the detail stack needs once rows may have arrived (reads answer in any
+ *  order, and a deep agent's row comes with its parent's file): 'graft' moves steps read aside
+ *  under the row, open or not; 'open' makes the row hold all its steps and reads it again. */
 export function levelAttach(
     hasRow: boolean,
     rowShowAll: boolean,
@@ -563,8 +516,6 @@ export function levelAttach(
     if (!hasRow) {
         return 'aside';
     }
-    // Steps aside always go under the row once it exists, open or not: an open row with none
-    // would otherwise hide them.
     if (hasOrphan) {
         return 'graft';
     }
@@ -580,48 +531,18 @@ export function crumbLevels(depth: number, max = 3): Array<number | 'gap'> {
     return [0, 'gap', depth - 2, depth - 1];
 }
 
-/** A crumb of the drawer's title: the session at the root, then the agents of the detail stack
- *  by level, with 'gap' where levels are left out. */
-export type Crumb = { kind: 'session' } | { kind: 'agent'; level: number } | { kind: 'gap' };
-
-/** The breadcrumb over `stackDepth` open agents: each agent by level, the session left out (a
- *  top-level agent is the session's anyway, and its long title would crowd the names out). A depth
- *  of 0 is the session's own page, its name alone. */
-export function crumbPath(stackDepth: number, max = 3): Crumb[] {
-    if (stackDepth === 0) {
-        return [{ kind: 'session' }];
-    }
-    return crumbLevels(stackDepth, max).map((i): Crumb =>
-        i === 'gap' ? { kind: 'gap' } : { kind: 'agent', level: i },
-    );
-}
-
-/** The name the drawer gives the session: its title, or a stand-in while it has none. */
 export function sessionName(title: string | null | undefined): string {
     return title?.trim() || 'This chat';
 }
 
-/** The session page's state line, "Idle · Opus 4.8 · 75k tokens in context": a part not known
- *  yet (no model, no usage) is left out rather than shown empty. `context` comes formatted. */
-export function sessionStateLine(
-    busy: boolean,
+/** "Idle · Opus 4.8 · 75k tokens in context": a part not known yet is left out. `context` comes
+ *  formatted. */
+export function statusLine(
+    head: string,
     model: string | null | undefined,
     context: string | null | undefined,
 ): string {
-    return [busy ? 'Working' : 'Idle', model, context ? `${context} tokens in context` : '']
-        .filter(Boolean)
-        .join(' · ');
-}
-
-/** The session row's second line, "Main agent · Opus 4.8 · 298k tokens in context", an unknown
- *  part left out. */
-export function mainAgentLine(
-    model: string | null | undefined,
-    context: string | null | undefined,
-): string {
-    return ['Main agent', model, context ? `${context} tokens in context` : '']
-        .filter(Boolean)
-        .join(' · ');
+    return [head, model, context ? `${context} tokens in context` : ''].filter(Boolean).join(' · ');
 }
 
 /** What a row shows on the right. A running agent keeps its live figures. A finished one takes
@@ -651,9 +572,14 @@ export function agentState(row: AgentRow, outcome?: AgentOutcome): AgentState {
     return row.running ? 'running' : (row.outcome ?? outcome ?? 'done');
 }
 
+/** The CLI prefixes an agent's text with its own status verb ("Running ..."), which the dot
+ *  already conveys. */
+export function stripStatusVerb(text: string): string {
+    return text.trim().replace(/^running\s+/i, '');
+}
+
 /** A row's second line, on the left: what a running agent is doing ("Bash · Run the build"),
- *  how it ended when that was not a plain finish, nothing for one that finished (its dot says so).
- *  The CLI prefixes the activity with its own status verb ("Running ..."), which is dropped. */
+ *  how it ended when that was not a plain finish, nothing for one that finished (its dot says so). */
 export function agentStatusText(row: AgentRow, state: AgentState): string {
     switch (state) {
         case 'failed':
@@ -663,7 +589,7 @@ export function agentStatusText(row: AgentRow, state: AgentState): string {
         case 'done':
             return '';
         case 'running': {
-            const activity = (row.activity ?? '').trim().replace(/^running\s+/i, '');
+            const activity = stripStatusVerb(row.activity ?? '');
             const tool = row.lastTool ?? '';
             if (activity && tool && !activity.toLowerCase().startsWith(tool.toLowerCase())) {
                 return `${tool} · ${activity}`;
@@ -680,13 +606,9 @@ export interface AgentListParts {
     earlier: { count: number; rows: TreeRow[] } | null;
 }
 
-/**
- * The drawer's list: the tree (top level oldest first), with the older finished top-level agents
- * moved out into the 'earlier' section, oldest first too. Kept under the session: every
- * top-level agent with something running in its branch, and the `keep` finished ones that ended
- * last. `count` is every row the section holds, nested ones included, whatever their branches
- * show.
- */
+/** The drawer's list: the tree, with the finished top-level branches past the `keep` that ended
+ *  last moved to the 'earlier' section. `count` is every row the section holds, nested ones
+ *  included, whatever their branches show. */
 export function agentList(
     tree: readonly AgentRow[],
     overrides: ReadonlyMap<string, boolean>,
@@ -728,12 +650,10 @@ export function agentList(
     return { rows, earlier: count > 0 ? { count, rows: earlier } : null };
 }
 
-/** The earlier section's header. */
 export function earlierLabel(count: number): string {
     return `${count} earlier ${count === 1 ? 'agent' : 'agents'}`;
 }
 
-/** A task the CLI still runs: no end status reported yet. */
 export function isTaskRunning(status: string | undefined): boolean {
     return !ENDED_STATUSES.has(status ?? '');
 }
@@ -764,4 +684,41 @@ export function topLevelToolId(entries: readonly UiEntry[], toolUseId: string): 
         }
     }
     return null;
+}
+
+/** One page of older history: its items, and the paging state it leaves behind. */
+export interface OlderPage<T> {
+    items: T[];
+    offset: number;
+    hasMore: boolean;
+}
+
+/** Walk the history back page by page until `found` matches a page, the history runs out, the
+ *  offset stops moving (it would be asked for again forever) or `maxPages` are in. `fetchPage`
+ *  returns null to stop early. The pages come back joined oldest first, so one prepend places
+ *  them all. */
+export async function pageBackUntil<T>(
+    offset: number,
+    maxPages: number,
+    fetchPage: (beforeOffset: number) => Promise<OlderPage<T> | null>,
+    found: (items: readonly T[]) => boolean,
+): Promise<{ items: T[]; found: boolean }> {
+    const pages: T[][] = [];
+    let hit = false;
+    for (let i = 0; i < maxPages; i++) {
+        const page = await fetchPage(offset);
+        if (!page) {
+            break;
+        }
+        pages.push(page.items);
+        if (found(page.items)) {
+            hit = true;
+            break;
+        }
+        if (!page.hasMore || page.offset === offset) {
+            break;
+        }
+        offset = page.offset;
+    }
+    return { items: pages.reverse().flat(), found: hit };
 }

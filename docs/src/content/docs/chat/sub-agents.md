@@ -92,8 +92,8 @@ The header stays at the top while the steps scroll:
 | Show in chat (link) | as on its row |
 
 Showing a row in the chat loads the older part of the conversation when the row is not loaded yet,
-closes the panel first when it covers the conversation, and makes the row blink three times once it
-has stopped scrolling. If the row is no longer in the conversation, a notice says so.
+closing the panel while it does, closes it too when it covers the conversation, and makes the row
+blink three times once it has stopped scrolling. If the row is no longer in the conversation, a notice says so.
 
 ## In the conversation: one row per agent
 
@@ -104,8 +104,8 @@ Clicking it, or its `>`, opens the Agents panel on that agent's details; if the 
 open it switches to that agent. While the agent runs in the foreground, a **Run in the
 background** button appears beside the `>` when the pointer is over the row.
 
-Opening another session in the pane, starting a new chat or clearing it closes the panel and
-leaves it on the list.
+Opening a session in the pane from the history (the one on screen included), starting a new chat
+or clearing it closes the panel and leaves it on the list.
 
 ![The row of a sub-agent that has finished, with the run's totals](../../../../images/chat/agent-row.png)
 

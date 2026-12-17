@@ -55,11 +55,12 @@ import {
     detailStackDiff,
     levelAttach,
     mergeAgentSteps,
+    pageBackUntil,
     replyTarget,
     topLevelToolId,
     type AgentOutcome,
     type AgentRef,
-    type AgentRows,
+    type AgentRow,
 } from '../../core/agents-panel';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
@@ -121,6 +122,8 @@ const REVEAL_MAX_PAGES = 100;
 const REVEAL_SETTLE_TRIES = 100;
 /** Matches the cv-flash animation in chat.css. */
 const FLASH_MS = 1800;
+/** How long a revealed row is held in the middle of the list while the pages around it settle. */
+const PIN_MS = 3000;
 
 /** Notice key for the "CLI process exited" row, so a restart clears exactly that one. */
 const CLI_EXITED_KEY = 'cli-exited';
@@ -194,7 +197,6 @@ export class CvApp extends LitElement {
     @query('cv-agents-panel') private _agentsPanel!: CvAgentsPanel | null;
     /** The agents drawer. Per pane and never persisted: a reopened chat starts with it closed. */
     @state() private _agentsOpen = false;
-    /** The session's title from the host, for the drawer's root. */
     @state() private _sessionTitle: string | null = null;
     /** How the agents that ended in this pane ended, by toolUseId: the live row goes with the
      *  task, and the past list does not record it. */
@@ -225,8 +227,11 @@ export class CvApp extends LitElement {
     private _agentRowsCache: {
         live: SubagentTask[];
         past: typeof appState.pastSubagents;
-        rows: AgentRows;
+        rows: AgentRow[];
     } | null = null;
+    /** Bumped when the session goes: a list reply or retry from before is stale. */
+    private _pastListGen = 0;
+    private _pastListRetry = 0;
 
     private readonly _subs = new StateSubscriptions(this);
     /** Bridge notification handlers; the appState subscriptions live in _subs. */
@@ -719,6 +724,8 @@ export class CvApp extends LitElement {
                 // Anything pending was sent to the session that just went.
                 this.querySelector('cv-prompt')?.forgetPending();
                 appState.currentSessionId = null;
+                this._pastListGen++;
+                window.clearTimeout(this._pastListRetry);
                 appState.pastSubagents = [];
                 if (sameSession) {
                     // The same session read back: the drawer keeps what it shows, and its detail
@@ -742,7 +749,7 @@ export class CvApp extends LitElement {
                 appState.contextUsage = null;
                 appState.cacheAnchorMs = null;
                 appState.cacheCompactedMs = null;
-                // The chip's tasks belonged to the session that just went. Left alone they would
+                // The live tasks belonged to the session that just went. Left alone they would
                 // hang in the composer with no transcript under them, and their end notifications
                 // would land on a session that no longer exists.
                 this._liveStepParents = new Set();
@@ -991,6 +998,9 @@ export class CvApp extends LitElement {
 
                     appState.loadingOlder = false;
                     this._mutate(() => this._transcript.replaceAll(out));
+                    // A page replays Agent rows with their last 3 steps: one an open detail shows
+                    // must hold them all again.
+                    this._attachDetailLevels();
                     // Land at the bottom, sustained for a few frames: a whole page of transcript
                     // just went in, and images (the one thing rendered async) settle after it.
                     this._scrollToBottom('instant', 6);
@@ -1025,8 +1035,6 @@ export class CvApp extends LitElement {
                     });
                     this._subagentTasks = m;
                     this._publishSubagentTasks(m);
-                    // Its agentId comes from its meta file, which the CLI may write a moment
-                    // later: the one retry in _refreshPastSubagents covers that.
                     this._refreshPastSubagents(
                         appState.currentSessionId ?? undefined,
                         d.toolUseId ?? undefined,
@@ -1378,19 +1386,21 @@ export class CvApp extends LitElement {
         }
     };
 
-    /** Reload the session's past sub-agents from disk. Without a sessionId the host answers for
+    /** Reload the session's past sub-agents from disk: a running agent's agentId comes from its
+     *  meta file, which is how its row can open a detail. Without a sessionId the host answers for
      *  its own current session (a brand-new chat has none here yet). With `expectToolUseId`, one
-     *  retry follows if the agent is missing: its meta file may land just after the end notice. */
+     *  retry follows if the agent is missing: its meta file may land just after the notice. */
     private _refreshPastSubagents(
         sessionId?: string,
         expectToolUseId?: string,
         retry = true,
     ): void {
+        const gen = this._pastListGen;
         fetchSubagentList(sessionId)
             .then((r) => {
                 // Stale: the reply is for a session the user has since left.
                 const cur = appState.currentSessionId;
-                if (cur !== null && cur !== r.sessionId) {
+                if (gen !== this._pastListGen || (cur !== null && cur !== r.sessionId)) {
                     return;
                 }
                 appState.pastSubagents = r.agents;
@@ -1399,7 +1409,8 @@ export class CvApp extends LitElement {
                     expectToolUseId &&
                     !r.agents.some((a) => a.toolUseId === expectToolUseId)
                 ) {
-                    setTimeout(
+                    window.clearTimeout(this._pastListRetry);
+                    this._pastListRetry = window.setTimeout(
                         () => this._refreshPastSubagents(sessionId, expectToolUseId, false),
                         1000,
                     );
@@ -1407,7 +1418,11 @@ export class CvApp extends LitElement {
             })
             .catch((e) => {
                 logger.warn('[agents] list_subagents failed', e);
-                if (sessionId && sessionId === appState.currentSessionId) {
+                if (
+                    gen === this._pastListGen &&
+                    sessionId &&
+                    sessionId === appState.currentSessionId
+                ) {
                     appState.pastSubagents = [];
                 }
             });
@@ -1446,6 +1461,7 @@ export class CvApp extends LitElement {
                 // while the first page was still being anchored.
                 const out = this._applyHistoryPage(data, data?.events ?? []);
                 this._prependWithAnchor(out);
+                this._attachDetailLevels();
             })
             .catch(() => {
                 if (appState.currentSessionId === sessionId) {
@@ -1507,9 +1523,7 @@ export class CvApp extends LitElement {
     }
 
     /** Append `entry` under the tool row `parentId`, or to the root list when there is no parent
-     *  or it isn't in the tree. The ring of three and the upsert live in Transcript.appendChild.
-     *  The sub-agent's echo of its launch prompt stays: the compact Agent row no longer shows the
-     *  prompt, so the drawer's detail is where it is read. */
+     *  or it isn't in the tree. The ring of three and the upsert live in Transcript.appendChild. */
     private _appendEntry(entry: UiEntry, parentId?: string): void {
         if (parentId) {
             this._liveStepParents.add(parentId);
@@ -1588,7 +1602,6 @@ export class CvApp extends LitElement {
             });
     }
 
-    /** Hold `steps` (a file's, or steps read before the row existed) under an Agent row, whole. */
     private _mergeIntoRow(row: UiToolEntry, steps: readonly UiEntry[], running: boolean): void {
         this._mutate(() =>
             this._transcript.update<UiToolEntry>(row.id, (e) => ({
@@ -1642,23 +1655,11 @@ export class CvApp extends LitElement {
                         this._replayEvents(this._orphanEvents.get(agentId!) ?? [], running),
                         running,
                     );
-                    this._orphanEvents.delete(agentId!);
-                    const orphans = new Map(this._detailOrphans);
-                    orphans.delete(agentId!);
-                    this._detailOrphans = orphans;
+                    this._dropOrphan(agentId!);
                     break;
                 }
                 case 'open':
-                    this._mutate(() =>
-                        this._transcript.update<UiToolEntry>(row!.id, (e) => ({
-                            ...e,
-                            children: {
-                                items: e.children?.items ?? [],
-                                hasMore: e.children?.hasMore ?? false,
-                                showAll: true,
-                            },
-                        })),
-                    );
+                    this._holdAll(row!);
                     // A read still out answers on this row now that it exists. A row that already
                     // holds all its steps needs no read.
                     if (
@@ -1963,7 +1964,7 @@ export class CvApp extends LitElement {
         appState.subagentTasks = linked;
     }
 
-    private get _agentRows(): AgentRows {
+    private get _agentRows(): AgentRow[] {
         const live = appState.subagentTasks;
         const past = appState.pastSubagents;
         if (this._agentRowsCache?.live !== live || this._agentRowsCache.past !== past) {
@@ -1975,8 +1976,6 @@ export class CvApp extends LitElement {
     private _onAgentsPanelToggle = (): void => {
         this._agentsOpen = !this._agentsOpen;
         if (this._agentsOpen) {
-            // A running agent gets its id from its meta file, which the list last read when an
-            // agent ended: read it again so the rows of the ones started since can open a detail.
             this._refreshPastSubagents(appState.currentSessionId ?? undefined);
         }
     };
@@ -1990,8 +1989,7 @@ export class CvApp extends LitElement {
         if (!panel || (!agentId && !toolUseId)) {
             return;
         }
-        const { running, finished } = this._agentRows;
-        const row = [...running, ...finished].find(
+        const row = this._agentRows.find(
             (r) =>
                 (!!toolUseId && r.toolUseId === toolUseId) ||
                 (!!agentId && (r.agentId === agentId || r.taskId === agentId)),
@@ -2029,6 +2027,51 @@ export class CvApp extends LitElement {
         await this.updateComplete;
     }
 
+    /** Reveal's paging: older pages fetched back to back until one holds `toolUseId`, then
+     *  prepended in a single render. Not anchored: the reveal jumps to the row, and each anchored
+     *  prepend re-renders the whole unkeyed transcript, which is where a page's time went. The
+     *  lock is held for the batch so a scroll cannot slip a page in between. A page answering
+     *  after the reveal went stale is not applied, so the offset never runs ahead of the list. */
+    private async _loadOlderUntil(toolUseId: string, stale: () => boolean): Promise<void> {
+        const sessionId = appState.currentSessionId;
+        if (!sessionId || !this._canLoadOlder()) {
+            return;
+        }
+        appState.loadingOlder = true;
+        try {
+            const { items } = await pageBackUntil(
+                appState.oldestLoadedOffset,
+                REVEAL_MAX_PAGES,
+                async (beforeOffset) => {
+                    if (stale()) {
+                        return null;
+                    }
+                    const data = await bridge
+                        .sendRequest(GetHistoryReq, { sessionId, beforeOffset })
+                        .catch(() => undefined);
+                    if (!data || stale() || (data.sessionId && data.sessionId !== sessionId)) {
+                        return null;
+                    }
+                    const page = this._applyHistoryPage(data, data.events ?? []);
+                    return {
+                        items: page,
+                        offset: appState.oldestLoadedOffset,
+                        hasMore: appState.hasMoreHistory,
+                    };
+                },
+                (page) => topLevelToolId(page, toolUseId) !== null,
+            );
+            if (items.length && appState.currentSessionId === sessionId) {
+                this._mutate(() => this._transcript.prepend(items));
+                this._attachDetailLevels();
+            }
+        } finally {
+            if (appState.currentSessionId === sessionId) {
+                appState.loadingOlder = false;
+            }
+        }
+    }
+
     /** Scroll the chat to the top-level Agent row holding `toolUseId` (a nested agent shows its
      *  ancestor's row, the only one the chat draws) and flash it. Older pages are loaded until
      *  it turns up, the history runs out, a page brings nothing new, or the page cap is hit.
@@ -2053,26 +2096,22 @@ export class CvApp extends LitElement {
             }
             rowId = find();
         }
-        for (let pages = 0; !rowId; pages++) {
+        if (!rowId) {
             await this._settleOlder();
             if (stale()) {
                 return false;
             }
             rowId = find();
-            if (rowId || pages >= REVEAL_MAX_PAGES || !this._canLoadOlder()) {
-                break;
-            }
-            const before = appState.oldestLoadedOffset;
-            await this._loadOlder();
-            await this._settleOlder();
+        }
+        if (!rowId) {
+            // Loading takes a while: the drawer goes, so the chat shows the pages arriving.
+            this._agentsOpen = false;
+            await this._loadOlderUntil(toolUseId, stale);
+            await this.updateComplete;
             if (stale()) {
                 return false;
             }
             rowId = find();
-            // A page that moved the offset nowhere would be asked for again forever.
-            if (!rowId && appState.oldestLoadedOffset === before) {
-                break;
-            }
         }
         const lookup = (): HTMLElement | null =>
             rowId
@@ -2128,7 +2167,42 @@ export class CvApp extends LitElement {
             }
         }
         this._flash(el, rowId);
+        this._pinRow(el, rowId, stale);
         return true;
+    }
+
+    /** Keep a revealed row centred for a few seconds: rows a long page brought in keep settling
+     *  their height (content-visibility estimates) after the scroll stopped, and push it out of
+     *  view. Any wheel, key or pointer on the list hands the scroll back to the user. */
+    private _pinRow(el: HTMLElement, toolUseId: string, stale: () => boolean): void {
+        const box = this._messagesEl;
+        if (!box) {
+            return;
+        }
+        let done = false;
+        const stop = (): void => {
+            done = true;
+        };
+        const opts = { once: true, passive: true } as const;
+        box.addEventListener('wheel', stop, opts);
+        box.addEventListener('pointerdown', stop, opts);
+        box.addEventListener('keydown', stop, opts);
+        const end = performance.now() + PIN_MS;
+        const tick = (): void => {
+            if (done || stale() || el.dataset.toolUseId !== toolUseId || performance.now() > end) {
+                box.removeEventListener('wheel', stop);
+                box.removeEventListener('pointerdown', stop);
+                box.removeEventListener('keydown', stop);
+                return;
+            }
+            const b = box.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            if (Math.abs(r.top + r.height / 2 - (b.top + b.height / 2)) > 24) {
+                el.scrollIntoView({ block: 'center', behavior: 'instant' });
+            }
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
     }
 
     /** Restart the class, so a second flash on the same row is seen too. */
@@ -2195,11 +2269,12 @@ export class CvApp extends LitElement {
             return false;
         }
         // A live task is named by its taskId, which is the agentId it spawned.
-        const live = this._agentRows.running.some(
+        const live = this._agentRows.some(
             (r) =>
-                r.agentId === agentId ||
-                r.taskId === agentId ||
-                (!!row && r.toolUseId === row.toolUseId),
+                r.running &&
+                (r.agentId === agentId ||
+                    r.taskId === agentId ||
+                    (!!row && r.toolUseId === row.toolUseId)),
         );
         // Never seen as a task (it started before this pane was listening): its row is all
         // there is to go by.
@@ -2217,7 +2292,6 @@ export class CvApp extends LitElement {
         if (this._detailRefs.length === 0) {
             return;
         }
-        // A live task's id is the agentId it spawned.
         const targets = detailRefreshTargets(
             this._detailRefs,
             { agentId: taskId, toolUseId },
@@ -2231,8 +2305,7 @@ export class CvApp extends LitElement {
     }
 
     private _parentAgentOf(taskId: string): { agentId?: string; toolUseId?: string } | undefined {
-        const { running, finished } = this._agentRows;
-        const all = [...running, ...finished];
+        const all = this._agentRows;
         const me = all.find((r) => r.taskId === taskId);
         const p = me?.parentKey ? all.find((r) => r.key === me.parentKey) : undefined;
         return p ? { agentId: p.agentId ?? p.taskId, toolUseId: p.toolUseId } : undefined;
@@ -2243,6 +2316,29 @@ export class CvApp extends LitElement {
             (ref.toolUseId ? this._transcript.findTool(ref.toolUseId) : null) ??
             (ref.agentId ? this._transcript.findToolByAgentId(ref.agentId) : null)
         );
+    }
+
+    /** Mark an Agent row as holding all its steps, so live ones are not trimmed to the last 3. */
+    private _holdAll(row: UiToolEntry): void {
+        this._mutate(() =>
+            this._transcript.update<UiToolEntry>(row.id, (e) => ({
+                ...e,
+                children: {
+                    items: e.children?.items ?? [],
+                    hasMore: e.children?.hasMore ?? false,
+                    showAll: true,
+                },
+            })),
+        );
+    }
+
+    private _dropOrphan(agentId: string): void {
+        this._orphanEvents.delete(agentId);
+        if (this._detailOrphans.has(agentId)) {
+            const orphans = new Map(this._detailOrphans);
+            orphans.delete(agentId);
+            this._detailOrphans = orphans;
+        }
     }
 
     /** The drawer's detail stack changed: the agents it now shows keep all their steps and get
@@ -2264,16 +2360,7 @@ export class CvApp extends LitElement {
     private _enterDetail(ref: AgentRef): void {
         const row = this._agentRowOf(ref);
         if (row && !row.children?.showAll) {
-            this._mutate(() =>
-                this._transcript.update<UiToolEntry>(row.id, (e) => ({
-                    ...e,
-                    children: {
-                        items: e.children?.items ?? [],
-                        hasMore: e.children?.hasMore ?? false,
-                        showAll: true,
-                    },
-                })),
-            );
+            this._holdAll(row);
         }
         const agentId = ref.agentId ?? row?.agentId;
         if (agentId && !this._detailRead.has(agentId)) {
@@ -2303,12 +2390,7 @@ export class CvApp extends LitElement {
         if (agentId) {
             this._detailRead.delete(agentId);
             this._detailRefresh.cancel(agentId);
-            this._orphanEvents.delete(agentId);
-            if (this._detailOrphans.has(agentId)) {
-                const orphans = new Map(this._detailOrphans);
-                orphans.delete(agentId);
-                this._detailOrphans = orphans;
-            }
+            this._dropOrphan(agentId);
         }
     }
 
@@ -2613,9 +2695,6 @@ export class CvApp extends LitElement {
         });
     }
 
-    private _onFoldToggle = (key: string, live: boolean, row: HTMLElement): void =>
-        this._toggleFold(key, live, row);
-
     /** Contexts for renderEntry/renderSteps, rebuilt only when what they carry changes: one
      *  object per exchange per render would be garbage on every streamed token. */
     private _ctxCache: {
@@ -2635,7 +2714,7 @@ export class CvApp extends LitElement {
             ...entry,
             openFolds: this._openFolds,
             live,
-            onFoldToggle: this._onFoldToggle,
+            onFoldToggle: this._toggleFold,
         });
         this._ctxCache = {
             queued: this._queuedUuids,
@@ -2648,7 +2727,7 @@ export class CvApp extends LitElement {
 
     /** The clicked row is held where it was painted: left to scroll anchoring, the browser may pin
      *  something below it instead (the reply after the run) and the row flies off the top. */
-    private _toggleFold(key: string, live: boolean, row: HTMLElement): void {
+    private _toggleFold = (key: string, live: boolean, row: HTMLElement): void => {
         const el = this._messagesEl;
         const before = row.getBoundingClientRect().top;
         const open = new Set(this._openFolds);
@@ -2672,7 +2751,7 @@ export class CvApp extends LitElement {
             }
             requestAnimationFrame(() => (el.style.scrollBehavior = prevBehavior));
         });
-    }
+    };
 
     // An exchange = the leading user message(s) then the response (assistant blocks + tool rows).
     // The response and its actions row are wrapped in .cv-response so the row reveals on hovering the

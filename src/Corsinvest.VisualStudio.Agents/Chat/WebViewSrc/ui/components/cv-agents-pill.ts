@@ -3,11 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement } from 'lit/decorators.js';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
-import { buildAgentRows, pillState } from '../../core/agents-panel';
-import type { SubagentTask } from '../../core/types';
+import { agentCounts, buildAgentRows, pillState } from '../../core/agents-panel';
 
 /**
  * Composer toolbar pill for the sub-agents of the session, live and past. Same button as the
@@ -53,13 +52,11 @@ export class CvAgentsPill extends LitElement {
         }
     `;
 
-    @property({ attribute: false }) tasks: SubagentTask[] = [];
-
     private readonly _subs = new StateSubscriptions(this);
 
     constructor() {
         super();
-        this._subs.rerenderOn('pastSubagents');
+        this._subs.rerenderOn('pastSubagents', 'subagentTasks');
     }
 
     private _onClick = (): void => {
@@ -69,13 +66,12 @@ export class CvAgentsPill extends LitElement {
     };
 
     override render() {
-        const rows = buildAgentRows(this.tasks, appState.pastSubagents);
-        const state = pillState(rows);
+        const counts = agentCounts(buildAgentRows(appState.subagentTasks, appState.pastSubagents));
+        const state = pillState(counts);
         if (state.kind === 'hidden') {
             return nothing;
         }
-        const working = rows.running.length;
-        const finished = rows.finished.length;
+        const { working, finished } = counts;
         const tip = `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished · Click to open`;
         return html`
             <fluent-button

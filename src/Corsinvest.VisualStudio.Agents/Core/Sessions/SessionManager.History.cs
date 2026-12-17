@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-using Corsinvest.VisualStudio.Agents.Core.Client;
 using Corsinvest.VisualStudio.Agents.Contracts;
+using Corsinvest.VisualStudio.Agents.Core.Client;
 using Corsinvest.VisualStudio.Agents.Helpers;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -740,6 +741,13 @@ internal sealed partial class SessionManager
         return name.Substring("agent-".Length, name.Length - "agent-".Length - ".meta".Length);
     }
 
+    /// <summary>A finished agent's tokens by transcript path, with the write time they were read
+    /// at: the list is asked for on every agent start and end, and a session can hold hundreds of
+    /// finished agents whose files no longer change. Static: the handler builds a SessionManager
+    /// per request, so an instance cache would start empty every time.</summary>
+    private static readonly ConcurrentDictionary<string, (DateTime LastWriteUtc, long? Tokens)> AgentTokensByPath =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The sub-agents of a session, one per subagents/agent-&lt;id&gt;.meta.json, oldest
     /// first. Times are file attributes (the meta's creation, the transcript's last write); a
     /// finished agent's transcript is opened for its tail window only, for the tokens. A malformed
@@ -759,6 +767,8 @@ internal sealed partial class SessionManager
                     var meta = JObject.Parse(File.ReadAllText(file, Encoding.UTF8));
                     var agentId = AgentIdFromMetaFile(file);
                     var transcript = Path.Combine(dir, $"agent-{agentId}.jsonl");
+                    var hasTranscript = File.Exists(transcript);
+                    var lastWrite = hasTranscript ? File.GetLastWriteTimeUtc(transcript) : default;
                     var finished = meta.Val("finished", false);
                     result.Add(new SubagentSummaryDto
                     {
@@ -770,17 +780,18 @@ internal sealed partial class SessionManager
                         SpawnDepth = meta.Val("spawnDepth", 1),
                         Finished = finished,
                         // An agent that never finished has no total: the CLI reports none for it.
-                        Tokens = finished && File.Exists(transcript) ? FinalAgentTokens(transcript) : null,
+                        Tokens = finished && hasTranscript ? CachedAgentTokens(transcript, lastWrite) : null,
                         // The CLI rewrites the meta when the agent ends, so its creation time is the
                         // end; the transcript is created when the agent starts.
-                        StartedAt = File.GetCreationTimeUtc(File.Exists(transcript) ? transcript : file)
+                        StartedAt = File.GetCreationTimeUtc(hasTranscript ? transcript : file)
                             .ToString("o", CultureInfo.InvariantCulture),
-                        UpdatedAt = File.Exists(transcript)
-                            ? File.GetLastWriteTimeUtc(transcript).ToString("o", CultureInfo.InvariantCulture)
-                            : "",
+                        UpdatedAt = hasTranscript ? lastWrite.ToString("o", CultureInfo.InvariantCulture) : "",
                     });
                 }
-                catch { /* a malformed sidecar only costs that one row */ }
+                catch (Exception ex)
+                {
+                    log.Warn($"[sessions] skipped sub-agent {Path.GetFileName(file)}: {ex.GetType().Name}: {ex.Message}");
+                }
             }
             result.Sort((a, b) =>
             {
@@ -790,6 +801,17 @@ internal sealed partial class SessionManager
             return [.. result];
         }
         catch (Exception ex) { log.LogException("SessionManager.ListSubagents", ex); return []; }
+    }
+
+    private long? CachedAgentTokens(string transcript, DateTime lastWriteUtc)
+    {
+        if (AgentTokensByPath.TryGetValue(transcript, out var hit) && hit.LastWriteUtc == lastWriteUtc)
+        {
+            return hit.Tokens;
+        }
+        var tokens = FinalAgentTokens(transcript);
+        AgentTokensByPath[transcript] = (lastWriteUtc, tokens);
+        return tokens;
     }
 
     /// <summary>What the CLI reports as an Agent run's tokens: input, cache and output of the last

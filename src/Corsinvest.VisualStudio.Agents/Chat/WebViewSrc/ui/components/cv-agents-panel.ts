@@ -13,21 +13,21 @@ import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
 import { consumedTokens, modelLabelShort } from '../../core/ai-models';
 import {
+    agentCounts,
     agentList,
     agentState,
     agentStatusText,
     ancestorChain,
-    crumbPath,
+    crumbLevels,
     detachTarget,
     earlierLabel,
-    mainAgentLine,
     rowFigures,
     sessionName,
-    sessionStateLine,
+    statusLine,
+    stripStatusVerb,
     type AgentOutcome,
     type AgentRef,
     type AgentRow,
-    type AgentRows,
     type TreeRow,
 } from '../../core/agents-panel';
 import type {
@@ -70,8 +70,6 @@ const MIN_CHAT_WIDTH = 360;
 const TABS = [{ id: 'cv-agents-tab-agents', label: 'Agents' }] as const;
 type TabId = (typeof TABS)[number]['id'];
 
-const EMPTY_ROWS: AgentRows = { running: [], finished: [], tree: [] };
-
 interface DrawerElement extends HTMLElement {
     show(): void;
     hide(): void;
@@ -85,9 +83,7 @@ const readWidth = (): number => {
     return clampWidth(saved > 0 ? saved : DEFAULT_WIDTH);
 };
 
-/** The CLI prefixes the description with its own status verb ("Running Run build..."), which the
- *  dot already conveys. */
-const cleanDesc = (d: string): string => d.trim().replace(/^running\s+/i, '') || 'sub-agent';
+const cleanDesc = (d: string): string => stripStatusVerb(d) || 'sub-agent';
 
 /**
  * Right-side drawer of the chat: the session's sub-agents, running and finished, and the detail
@@ -96,13 +92,13 @@ const cleanDesc = (d: string): string => d.trim().replace(/^running\s+/i, '') ||
  */
 @customElement('cv-agents-panel')
 export class CvAgentsPanel extends LitElement {
-    @property({ attribute: false }) rows: AgentRows = EMPTY_ROWS;
+    /** buildAgentRows' tree. */
+    @property({ attribute: false }) rows: readonly AgentRow[] = [];
     @property({ type: Boolean }) open = false;
     @property({ attribute: false }) view: AgentsPanelView = { kind: 'list' };
     @property({ attribute: false }) detail: AgentDetail | null = null;
     /** The call awaiting approval stays visible whatever the view mode, as in the chat. */
     @property({ attribute: false }) pendingToolUseId: string | null = null;
-    /** The session's title as the pane toolbar shows it; null while it has none. */
     @property({ attribute: false }) sessionTitle: string | null = null;
     /** How a finished agent ended, by toolUseId, where the row itself does not say: cv-app keeps
      *  what the end notifications reported and what the chat's Agent rows show. */
@@ -129,13 +125,11 @@ export class CvAgentsPanel extends LitElement {
     @state() private _rootOpen = true;
     /** The section of older finished agents, opened: per session, never persisted. */
     @state() private _showEarlier = false;
-    /** The list row the detail was opened from: focus goes back to it. */
     private _openedFrom: string | null = null;
     /** The detail was scrolled to its end before this update: a running agent is followed. */
     private _follow = false;
     @query('.cv-agents-body') private _body!: HTMLElement | null;
     private _lastRefs = '';
-    // The detail renders with the chat's view mode, read from appState.
     private readonly _subs = new StateSubscriptions(this);
     private _resizeObs: ResizeObserver | null = null;
     private _dragStartX = 0;
@@ -209,7 +203,7 @@ export class CvAgentsPanel extends LitElement {
     /** From the list: the stack starts with the row's whole branch, so the title reads the full
      *  path and `‹` climbs through its parents before the list. */
     private _openFromList(key: string): void {
-        const stack = ancestorChain(this.rows.tree, key);
+        const stack = ancestorChain(this.rows, key);
         this._openedFrom = key;
         this.view = { kind: 'detail', stack: stack.length > 0 ? stack : [key] };
     }
@@ -225,10 +219,7 @@ export class CvAgentsPanel extends LitElement {
     }
 
     private _rowByKey(key: string): AgentRow | undefined {
-        return (
-            this.rows.running.find((r) => r.key === key) ??
-            this.rows.finished.find((r) => r.key === key)
-        );
+        return this.rows.find((r) => r.key === key);
     }
 
     /** The row when the lists have it, else what was last known of it. */
@@ -252,54 +243,51 @@ export class CvAgentsPanel extends LitElement {
             return;
         }
         this.view = { kind: 'detail', stack: this.view.stack.slice(0, i + 1) };
-        void this.updateComplete.then(() =>
-            this.querySelector<HTMLElement>('.cv-agents-detail-head > .cv-icon-btn')?.focus(),
-        );
+        this._focusBack();
     }
 
-    /** The session's page, from its row's `>` or its crumb. Focus goes to `‹`, as for a crumb. */
+    /** The session's page, from its row's `>`. Focus goes to `‹`, as for a crumb. */
     private _openSession(): void {
         this.view = { kind: 'session' };
+        this._focusBack();
+    }
+
+    private _focusBack(): void {
         void this.updateComplete.then(() =>
             this.querySelector<HTMLElement>('.cv-agents-detail-head > .cv-icon-btn')?.focus(),
         );
     }
 
-    /** The title over `names` (the agents of the stack, root first), or the session's name on its
-     *  own page; the last crumb is the page shown, and no button. */
+    private _crumbCurrent(name: string) {
+        return html`<span class="cv-agents-crumb-current" aria-current="page" data-tip=${name}
+            >${name}</span
+        >`;
+    }
+
+    /** The title over `names` (the agents of the stack, root first); the last crumb is the page
+     *  shown, and no button. */
     private _crumbs(names: string[]) {
-        const session = sessionName(this.sessionTitle);
-        const crumbs = crumbPath(names.length);
-        const last = crumbs.length - 1;
-        const nameOf = (c: (typeof crumbs)[number]): string =>
-            c.kind === 'agent' ? names[c.level] : session;
+        const levels = crumbLevels(names.length);
+        const last = levels.length - 1;
         const sep = html`<span class="cv-agents-crumb-sep" aria-hidden="true">›</span>`;
         return html`<nav class="cv-agents-crumbs" aria-label="Agent path">
-            ${crumbs.map((c, n) => {
+            ${levels.map((level, n) => {
                 const lead = n > 0 ? sep : nothing;
-                if (c.kind === 'gap') {
+                if (level === 'gap') {
                     return html`${lead}<span
                             class="cv-agents-crumb-gap"
                             data-tip=${names.join(' › ')}
                             >…</span
                         >`;
                 }
-                const name = nameOf(c);
+                const name = names[level];
                 return n === last
-                    ? html`${lead}<span
-                              class="cv-agents-crumb-current"
-                              aria-current="page"
-                              data-tip=${name}
-                              >${name}</span
-                          >`
+                    ? html`${lead}${this._crumbCurrent(name)}`
                     : html`${lead}<button
                               class="cv-agents-crumb"
                               type="button"
                               data-tip=${name}
-                              @click=${() =>
-                                  c.kind === 'agent'
-                                      ? this._goToLevel(c.level)
-                                      : this._openSession()}
+                              @click=${() => this._goToLevel(level)}
                           >
                               ${name}
                           </button>`;
@@ -340,7 +328,7 @@ export class CvAgentsPanel extends LitElement {
      *  leaves focus on the earlier section's header, else on the first button. */
     private _focusListRow(key: string | null): void {
         if (key && !this._findListRow(key)) {
-            const parts = agentList(this.rows.tree, this._expand);
+            const parts = agentList(this.rows, this._expand);
             const has = (rows: readonly TreeRow[] | undefined) =>
                 !!rows?.some((t) => t.row.key === key);
             if (!this._rootOpen && has(parts.rows)) {
@@ -378,7 +366,7 @@ export class CvAgentsPanel extends LitElement {
         if (
             changed.has('rows') &&
             this._showEarlier &&
-            !agentList(this.rows.tree, this._expand).earlier
+            !agentList(this.rows, this._expand).earlier
         ) {
             this._showEarlier = false;
         }
@@ -523,8 +511,8 @@ export class CvAgentsPanel extends LitElement {
     }
 
     private _stopAll = (): void => {
-        for (const r of this.rows.running) {
-            if (r.taskId) {
+        for (const r of this.rows) {
+            if (r.running && r.taskId) {
                 this._stop(r.taskId);
             }
         }
@@ -698,12 +686,12 @@ export class CvAgentsPanel extends LitElement {
         </div>`;
     }
 
-    /** The root of the tree: the chat's own session, over every agent it launched. */
     private _rootRow() {
         const name = sessionName(this.sessionTitle);
         const open = this._rootOpen;
         const usage = appState.contextUsage;
-        const line = mainAgentLine(
+        const line = statusLine(
+            'Main agent',
             appState.currentModel ? modelLabelShort(appState.currentModel) : null,
             usage ? formatTokens(consumedTokens(usage)) : null,
         );
@@ -744,8 +732,8 @@ export class CvAgentsPanel extends LitElement {
     }
 
     private _renderList() {
-        const total = this.rows.tree.length;
-        const parts = total > 0 ? agentList(this.rows.tree, this._expand) : null;
+        const total = this.rows.length;
+        const parts = total > 0 ? agentList(this.rows, this._expand) : null;
         return html`
             ${
                 total > 0
@@ -767,7 +755,6 @@ export class CvAgentsPanel extends LitElement {
         `;
     }
 
-    /** The older finished agents, in a section of their own under the tree, closed by default. */
     private _earlierSection(earlier: { count: number; rows: TreeRow[] }) {
         const open = this._showEarlier;
         return html`<div class="cv-agents-section cv-agents-earlier">
@@ -784,24 +771,24 @@ export class CvAgentsPanel extends LitElement {
         </div>`;
     }
 
-    /** The session's page: what the main turn is doing, then how many agents it has. */
     private _renderSession() {
         const busy = appState.isBusy;
         const usage = appState.contextUsage;
-        const working = this.rows.running.length;
-        const finished = this.rows.finished.length;
+        const { working, finished } = agentCounts(this.rows);
         const total = working + finished;
-        const state = sessionStateLine(
-            busy,
+        const state = statusLine(
+            busy ? 'Working' : 'Idle',
             appState.currentModel ? modelLabelShort(appState.currentModel) : null,
             usage ? formatTokens(consumedTokens(usage)) : null,
         );
         return html`<div class="cv-agents-detail-head">
                 ${this._iconBtn('chevron-left', 'Back', this._back)}
                 <span class="cv-agents-dot ${busy ? 'running' : ''}"></span>
-                ${this._crumbs([])}
+                <nav class="cv-agents-crumbs" aria-label="Agent path">
+                    ${this._crumbCurrent(sessionName(this.sessionTitle))}
+                </nav>
                 ${
-                    this.rows.running.some((r) => r.taskId)
+                    this.rows.some((r) => r.running && r.taskId)
                         ? this._iconBtn('stop', 'Stop all', this._stopAll, 'cv-agents-stop')
                         : nothing
                 }

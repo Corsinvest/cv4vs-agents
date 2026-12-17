@@ -5,13 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    agentCounts,
     agentList,
     agentState,
     agentStatusText,
     ancestorChain,
     buildAgentRows,
     crumbLevels,
-    crumbPath,
     DebouncedReads,
     detailRefreshTargets,
     detachTarget,
@@ -19,21 +19,21 @@ import {
     earlierLabel,
     isTaskRunning,
     mergeAgentSteps,
+    pageBackUntil,
     levelAttach,
-    mainAgentLine,
     pillState,
     replyTarget,
     rowFigures,
     sessionName,
-    sessionStateLine,
+    statusLine,
+    stripStatusVerb,
     topLevelToolId,
     visibleTree,
     type AgentRow,
-    type PastSubagent,
 } from '../core/agents-panel';
-import type { SubagentTask, UiEntry } from '../core/types';
+import type { SubagentSummaryDto, SubagentTask, UiEntry } from '../core/types';
 
-const past = (agentId: string, o: Partial<PastSubagent> = {}): PastSubagent => ({
+const past = (agentId: string, o: Partial<SubagentSummaryDto> = {}): SubagentSummaryDto => ({
     agentId,
     toolUseId: `tu-${agentId}`,
     parentAgentId: null,
@@ -63,16 +63,16 @@ test('a live task and its meta give one row, the live one', () => {
         [task('t1', { toolUseId: 'tu-a1' })],
         [past('a1', { finished: false })],
     );
-    assert.equal(r.running.length, 1);
-    assert.equal(r.finished.length, 0);
-    assert.equal(r.running[0].taskId, 't1');
-    assert.equal(r.running[0].agentId, 'a1');
+    assert.equal(r.length, 1);
+    assert.equal(r[0].running, true);
+    assert.equal(r[0].taskId, 't1');
+    assert.equal(r[0].agentId, 'a1');
 });
 
 test('past agents nest under their parentAgentId, depth-first', () => {
     const r = buildAgentRows([], [past('a2', { parentAgentId: 'a1' }), past('a1')]);
     assert.deepEqual(
-        r.finished.map((x) => [x.key, x.depth]),
+        r.map((x) => [x.key, x.depth]),
         [
             ['tu-a1', 0],
             ['tu-a2', 1],
@@ -82,12 +82,12 @@ test('past agents nest under their parentAgentId, depth-first', () => {
 
 test('a row whose parent is unknown goes to the top level', () => {
     const r = buildAgentRows([], [past('a3', { parentAgentId: 'gone' })]);
-    assert.equal(r.finished[0].depth, 0);
-    assert.equal(r.finished[0].parentKey, undefined);
+    assert.equal(r[0].depth, 0);
+    assert.equal(r[0].parentKey, undefined);
 });
 
-test('running sorts by start, finished by end newest first, ties by key', () => {
-    const live = buildAgentRows(
+test('rows sort by start, ties by key', () => {
+    const r = buildAgentRows(
         [
             task('b', { startedAt: 200 }),
             task('a', { startedAt: 200 }),
@@ -96,42 +96,37 @@ test('running sorts by start, finished by end newest first, ties by key', () => 
         [],
     );
     assert.deepEqual(
-        live.running.map((x) => x.key),
+        r.map((x) => x.key),
         ['c', 'a', 'b'],
-    );
-    const old = buildAgentRows(
-        [],
-        [
-            past('x', { updatedAt: '2026-01-01T00:01:00Z' }),
-            past('y', { updatedAt: '2026-01-01T00:05:00Z' }),
-            past('w', { updatedAt: '2026-01-01T00:01:00Z' }),
-        ],
-    );
-    assert.deepEqual(
-        old.finished.map((x) => x.key),
-        ['tu-y', 'tu-w', 'tu-x'],
     );
 });
 
 test('pillState is hidden with no rows, idle with only finished, active with the running count', () => {
-    const n = (k: number) => Array.from({ length: k }, (_, i) => row(`r${i}`));
-    assert.deepEqual(pillState({ running: [], finished: [] }), { kind: 'hidden' });
-    assert.deepEqual(pillState({ running: [], finished: n(3) }), { kind: 'idle' });
-    assert.deepEqual(pillState({ running: n(2), finished: n(3) }), { kind: 'active', count: 2 });
+    assert.deepEqual(pillState({ working: 0, finished: 0 }), { kind: 'hidden' });
+    assert.deepEqual(pillState({ working: 0, finished: 3 }), { kind: 'idle' });
+    assert.deepEqual(pillState({ working: 2, finished: 3 }), { kind: 'active', count: 2 });
 });
 
-test('a finished child of a running parent is top-level in finished', () => {
+test('agentCounts: running rows work, the rest finished', () => {
+    assert.deepEqual(agentCounts([row('a', { running: true }), row('b'), row('c')]), {
+        working: 1,
+        finished: 2,
+    });
+    assert.deepEqual(agentCounts([]), { working: 0, finished: 0 });
+});
+
+test('a finished child of a running parent nests under it', () => {
     const r = buildAgentRows(
         [task('t1', { toolUseId: 'tu-a1' })],
         [past('a1', { finished: false }), past('a2', { parentAgentId: 'a1' })],
     );
     assert.deepEqual(
-        r.running.map((x) => x.key),
-        ['tu-a1'],
+        r.map((x) => [x.key, x.running, x.depth, x.parentKey]),
+        [
+            ['tu-a1', true, 0, undefined],
+            ['tu-a2', false, 1, 'tu-a1'],
+        ],
     );
-    assert.equal(r.finished[0].key, 'tu-a2');
-    assert.equal(r.finished[0].depth, 0);
-    assert.equal(r.finished[0].parentKey, undefined);
 });
 
 test('a parent cycle yields bounded depth and both rows at the top level', () => {
@@ -139,12 +134,12 @@ test('a parent cycle yields bounded depth and both rows at the top level', () =>
         [],
         [past('a', { parentAgentId: 'b' }), past('b', { parentAgentId: 'a' })],
     );
-    assert.equal(r.finished.length, 2);
+    assert.equal(r.length, 2);
     assert.deepEqual(
-        r.finished.map((x) => x.depth),
+        r.map((x) => x.depth),
         [0, 0],
     );
-    assert.ok(r.finished.every((x) => x.parentKey === undefined));
+    assert.ok(r.every((x) => x.parentKey === undefined));
 });
 
 test('live rows nest by parentTaskId', () => {
@@ -153,7 +148,7 @@ test('live rows nest by parentTaskId', () => {
         [],
     );
     assert.deepEqual(
-        r.running.map((x) => [x.key, x.depth]),
+        r.map((x) => [x.key, x.depth]),
         [
             ['p', 0],
             ['c', 1],
@@ -161,26 +156,19 @@ test('live rows nest by parentTaskId', () => {
     );
 });
 
-test('an ended live task linked to a past entry takes endedAt and sorts newest first', () => {
+test('an ended live task linked to a past entry takes endedAt', () => {
     const r = buildAgentRows(
         [task('t1', { toolUseId: 'tu-a1', status: 'killed' })],
-        [
-            past('a1', { updatedAt: '2026-01-01T00:09:00Z' }),
-            past('a2', { updatedAt: '2026-01-01T00:02:00Z' }),
-        ],
+        [past('a1', { updatedAt: '2026-01-01T00:09:00Z' })],
     );
-    assert.deepEqual(
-        r.finished.map((x) => x.key),
-        ['tu-a1', 'tu-a2'],
-    );
-    assert.equal(r.finished[0].endedAt, Date.parse('2026-01-01T00:09:00Z'));
-    assert.equal(r.finished[0].taskId, 't1');
+    assert.equal(r[0].running, false);
+    assert.equal(r[0].endedAt, Date.parse('2026-01-01T00:09:00Z'));
+    assert.equal(r[0].taskId, 't1');
 });
 
-test('an unfinished past entry with no live counterpart is under finished', () => {
+test('an unfinished past entry with no live counterpart is not running', () => {
     const r = buildAgentRows([], [past('a1', { finished: false })]);
-    assert.equal(r.running.length, 0);
-    assert.equal(r.finished[0].running, false);
+    assert.equal(r[0].running, false);
 });
 
 test('a live row carries the task usage: tokens and the reported duration', () => {
@@ -188,21 +176,21 @@ test('a live row carries the task usage: tokens and the reported duration', () =
         [task('t1', { usage: { totalTokens: 48000, toolUses: 3, durationMs: 9000 } })],
         [],
     );
-    assert.equal(r.running[0].tokens, 48000);
-    assert.equal(r.running[0].durationMs, 9000);
+    assert.equal(r[0].tokens, 48000);
+    assert.equal(r[0].durationMs, 9000);
 });
 
 test('a past row has no tokens when its file held no figure, null or absent', () => {
     const r = buildAgentRows([], [past('a1'), past('a2', { tokens: null as unknown as number })]);
     assert.deepEqual(
-        r.finished.map((x) => x.tokens),
+        r.map((x) => x.tokens),
         [undefined, undefined],
     );
 });
 
 test('a past row carries the tokens read from its file', () => {
     const r = buildAgentRows([], [past('a1', { tokens: 52000 })]);
-    assert.equal(r.finished[0].tokens, 52000);
+    assert.equal(r[0].tokens, 52000);
 });
 
 test('an ended live row takes the file figure over its last progress, a running one keeps live', () => {
@@ -216,7 +204,7 @@ test('an ended live row takes the file figure over its last progress, a running 
         ],
         [past('a1', { tokens: 52000 })],
     );
-    assert.equal(ended.finished[0].tokens, 52000);
+    assert.equal(ended[0].tokens, 52000);
     const noFigure = buildAgentRows(
         [
             task('t1', {
@@ -227,7 +215,7 @@ test('an ended live row takes the file figure over its last progress, a running 
         ],
         [past('a1')],
     );
-    assert.equal(noFigure.finished[0].tokens, 40000);
+    assert.equal(noFigure[0].tokens, 40000);
     const running = buildAgentRows(
         [
             task('t1', {
@@ -237,7 +225,7 @@ test('an ended live row takes the file figure over its last progress, a running 
         ],
         [past('a1', { finished: false, tokens: 52000 })],
     );
-    assert.equal(running.running[0].tokens, 40000);
+    assert.equal(running[0].tokens, 40000);
 });
 
 test('rowFigures: a finished row takes the chat totals over its own figures', () => {
@@ -279,17 +267,16 @@ test('a live row keeps its key when the meta file links it, and meta children po
         [task('t1', { toolUseId: 'tu-a1', startedAt: 1 })],
         [past('a1', { finished: false }), past('a2', { finished: false, parentAgentId: 'a1' })],
     );
-    assert.equal(alone.running[0].key, 'tu-a1');
-    assert.equal(linked.running[0].key, 'tu-a1');
-    assert.equal(linked.running[0].agentId, 'a1');
-    // Parents resolve within one list: with the linked task ended, it and its past-only child
-    // are both under finished, and the child points at the live key.
+    assert.equal(alone[0].key, 'tu-a1');
+    assert.equal(linked[0].key, 'tu-a1');
+    assert.equal(linked[0].agentId, 'a1');
+    // With the linked task ended, its past-only child still points at the live key.
     const ended = buildAgentRows(
         [task('t1', { toolUseId: 'tu-a1', startedAt: 1, status: 'completed' })],
         [past('a1'), past('a2', { parentAgentId: 'a1' })],
     );
-    assert.equal(ended.finished.find((x) => x.taskId === 't1')?.key, 'tu-a1');
-    assert.equal(ended.finished.find((x) => x.agentId === 'a2')?.parentKey, 'tu-a1');
+    assert.equal(ended.find((x) => x.taskId === 't1')?.key, 'tu-a1');
+    assert.equal(ended.find((x) => x.agentId === 'a2')?.parentKey, 'tu-a1');
 });
 
 test('a live child linked by meta parentAgentId points at the live key of its parent', () => {
@@ -300,7 +287,7 @@ test('a live child linked by meta parentAgentId points at the live key of its pa
         ],
         [past('a1', { finished: false }), past('a2', { finished: false, parentAgentId: 'a1' })],
     );
-    const child = r.running.find((x) => x.taskId === 't2');
+    const child = r.find((x) => x.taskId === 't2');
     assert.equal(child?.parentKey, 'tu-a1');
     assert.equal(child?.depth, 1);
 });
@@ -417,13 +404,13 @@ test('a progress activity sets the row activity and leaves its title alone', () 
         [task('t1', { description: 'Detail test', activity: 'Wait 20 seconds' })],
         [],
     );
-    assert.equal(r.running[0].description, 'Detail test');
-    assert.equal(r.running[0].activity, 'Wait 20 seconds');
+    assert.equal(r[0].description, 'Detail test');
+    assert.equal(r[0].activity, 'Wait 20 seconds');
 });
 
 test('a task with no activity yet has none on its row', () => {
     const r = buildAgentRows([task('t1', { description: 'Detail test' })], []);
-    assert.equal(r.running[0].activity, undefined);
+    assert.equal(r[0].activity, undefined);
 });
 
 test('mergeAgentSteps: running, a held pending call outranks a result-less file error', () => {
@@ -682,6 +669,11 @@ test('replyTarget: nobody is looking any more', () => {
     assert.equal(replyTarget(true, true, false), 'merge');
 });
 
+test('levelAttach: a row paged in from history while its steps wait aside takes them', () => {
+    // Replayed with its last 3 steps, not holding all: the steps read aside go under it.
+    assert.equal(levelAttach(true, false, true), 'graft');
+});
+
 test('levelAttach: a level with no row yet waits aside', () => {
     assert.equal(levelAttach(false, false, true), 'aside');
     assert.equal(levelAttach(false, false, false), 'aside');
@@ -697,28 +689,6 @@ test('crumbLevels: past three, the first, a gap, the parent and the open agent',
     assert.deepEqual(crumbLevels(6), [0, 'gap', 4, 5]);
 });
 
-test('crumbPath: the session page has the session alone', () => {
-    assert.deepEqual(crumbPath(0), [{ kind: 'session' }]);
-});
-
-test('crumbPath: the agents only, up to three crumbs', () => {
-    assert.deepEqual(crumbPath(1), [{ kind: 'agent', level: 0 }]);
-    assert.deepEqual(crumbPath(3), [
-        { kind: 'agent', level: 0 },
-        { kind: 'agent', level: 1 },
-        { kind: 'agent', level: 2 },
-    ]);
-});
-
-test('crumbPath: past three, the first agent, a gap, the parent and the open one', () => {
-    assert.deepEqual(crumbPath(5), [
-        { kind: 'agent', level: 0 },
-        { kind: 'gap' },
-        { kind: 'agent', level: 3 },
-        { kind: 'agent', level: 4 },
-    ]);
-});
-
 test('sessionName: the title, else a stand-in', () => {
     assert.equal(sessionName('Fix the build'), 'Fix the build');
     assert.equal(sessionName('  '), 'This chat');
@@ -726,14 +696,17 @@ test('sessionName: the title, else a stand-in', () => {
     assert.equal(sessionName(undefined), 'This chat');
 });
 
-test('sessionStateLine: state, model and context, an unknown part left out', () => {
-    assert.equal(
-        sessionStateLine(false, 'Opus 4.8', '75k'),
-        'Idle · Opus 4.8 · 75k tokens in context',
-    );
-    assert.equal(sessionStateLine(true, 'Opus 4.8', null), 'Working · Opus 4.8');
-    assert.equal(sessionStateLine(false, null, '12k'), 'Idle · 12k tokens in context');
-    assert.equal(sessionStateLine(true, null, null), 'Working');
+test('statusLine: head, model and context, an unknown part left out', () => {
+    assert.equal(statusLine('Idle', 'Opus 4.8', '75k'), 'Idle · Opus 4.8 · 75k tokens in context');
+    assert.equal(statusLine('Working', 'Opus 4.8', null), 'Working · Opus 4.8');
+    assert.equal(statusLine('Main agent', null, '12k'), 'Main agent · 12k tokens in context');
+    assert.equal(statusLine('Working', null, null), 'Working');
+});
+
+test('stripStatusVerb: the leading "Running" goes, the rest is trimmed', () => {
+    assert.equal(stripStatusVerb('  Running cd /k/src '), 'cd /k/src');
+    assert.equal(stripStatusVerb('running Build'), 'Build');
+    assert.equal(stripStatusVerb('Runner up'), 'Runner up');
 });
 
 test('levelAttach: steps aside go under the row even when it is already open', () => {
@@ -774,16 +747,13 @@ test('tree: one list, top level oldest first, a running child under its finished
         ],
     );
     assert.deepEqual(
-        r.tree.map((x) => [x.key, x.depth]),
+        r.map((x) => [x.key, x.depth]),
         [
             ['tu-c', 0],
             ['tu-a', 0],
             ['tu-b', 1],
         ],
     );
-    // The groups keep their own copies: in the running group the child is top level.
-    assert.equal(r.running[0].depth, 0);
-    assert.equal(r.running[0].parentKey, undefined);
 });
 
 test('tree: a live status that ended names the outcome', () => {
@@ -791,7 +761,7 @@ test('tree: a live status that ended names the outcome', () => {
         [task('t1', { status: 'failed' }), task('t2', { status: 'killed' }), task('t3')],
         [],
     );
-    const of = (k: string) => r.tree.find((x) => x.key === k)?.outcome;
+    const of = (k: string) => r.find((x) => x.key === k)?.outcome;
     assert.equal(of('t1'), 'failed');
     assert.equal(of('t2'), 'stopped');
     assert.equal(of('t3'), undefined);
@@ -820,15 +790,6 @@ test('agentStatusText: tool and activity, the status verb dropped, no tool twice
     assert.equal(agentStatusText(row('a'), 'failed'), 'Failed');
     assert.equal(agentStatusText(row('a'), 'stopped'), 'Stopped');
     assert.equal(agentStatusText(row('a'), 'done'), '');
-});
-
-test('mainAgentLine: model and context, an unknown part left out', () => {
-    assert.equal(
-        mainAgentLine('Opus 4.8', '298k'),
-        'Main agent · Opus 4.8 · 298k tokens in context',
-    );
-    assert.equal(mainAgentLine(null, '12k'), 'Main agent · 12k tokens in context');
-    assert.equal(mainAgentLine('Opus 4.8', null), 'Main agent · Opus 4.8');
 });
 
 /** Finished top-level agents f1..fN, ended in that order, then whatever `extra` adds. */
@@ -908,4 +869,57 @@ test('isTaskRunning: an end status ends it, none or a live one does not', () => 
     for (const s of ['killed', 'completed', 'failed', 'stopped']) {
         assert.equal(isTaskRunning(s), false);
     }
+});
+
+/** History of numbered pages, newest last; page p sits at offset p and holds items p*10, p*10+1. */
+const pager = (count: number, opts: { stuckAt?: number; nullAt?: number } = {}) => {
+    const asked: number[] = [];
+    const fetchPage = async (before: number) => {
+        asked.push(before);
+        const p = before - 1;
+        if (p === opts.nullAt) {
+            return null;
+        }
+        const offset = p === opts.stuckAt ? before : p;
+        return { items: [p * 10, p * 10 + 1], offset, hasMore: p > 0 && p < count };
+    };
+    return { asked, fetchPage };
+};
+
+test('pageBackUntil: stops at the page that holds the item, pages joined oldest first', async () => {
+    const { asked, fetchPage } = pager(10);
+    const r = await pageBackUntil(10, 100, fetchPage, (items) => items.includes(70));
+    assert.deepEqual(asked, [10, 9, 8]);
+    assert.equal(r.found, true);
+    assert.deepEqual(r.items, [70, 71, 80, 81, 90, 91]);
+});
+
+test('pageBackUntil: runs out of history without finding it', async () => {
+    const { asked, fetchPage } = pager(3);
+    const r = await pageBackUntil(3, 100, fetchPage, () => false);
+    assert.deepEqual(asked, [3, 2, 1]);
+    assert.equal(r.found, false);
+    assert.deepEqual(r.items, [0, 1, 10, 11, 20, 21]);
+});
+
+test('pageBackUntil: the page cap bounds the walk', async () => {
+    const { asked, fetchPage } = pager(50);
+    const r = await pageBackUntil(50, 2, fetchPage, () => false);
+    assert.deepEqual(asked, [50, 49]);
+    assert.equal(r.found, false);
+});
+
+test('pageBackUntil: an offset that does not move ends the walk instead of asking again', async () => {
+    const { asked, fetchPage } = pager(10, { stuckAt: 8 });
+    const r = await pageBackUntil(10, 100, fetchPage, () => false);
+    assert.deepEqual(asked, [10, 9]);
+    assert.deepEqual(r.items, [80, 81, 90, 91]);
+});
+
+test('pageBackUntil: a null page stops it and keeps the pages already fetched', async () => {
+    const { asked, fetchPage } = pager(10, { nullAt: 7 });
+    const r = await pageBackUntil(10, 100, fetchPage, () => false);
+    assert.deepEqual(asked, [10, 9, 8]);
+    assert.equal(r.found, false);
+    assert.deepEqual(r.items, [80, 81, 90, 91]);
 });

@@ -192,6 +192,27 @@ public class SubagentListTests
     }
 
     [Fact]
+    public void ListSubagents_reads_a_finished_transcript_again_only_once_it_is_rewritten()
+    {
+        using var fx = NewFixture();
+        fx.WriteSubagentMeta("a1", new JObject { ["finished"] = true });
+        WriteTranscript(fx, "a1", AssistantLine("m1", 1, 2, 3, 4));
+        var path = Path.Combine(fx.SubagentsDir, "agent-a1.jsonl");
+        var stamp = new DateTime(2026, 8, 26, 10, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, stamp);
+        Assert.Equal(10L, Assert.Single(fx.Manager().ListSubagents(fx.SessionId)).Tokens);
+
+        // New content under the same stamp, read by another manager (the handler builds one per
+        // request): the cached figure stands.
+        WriteTranscript(fx, "a1", AssistantLine("m1", 10, 20, 30, 40));
+        File.SetLastWriteTimeUtc(path, stamp);
+        Assert.Equal(10L, Assert.Single(fx.Manager().ListSubagents(fx.SessionId)).Tokens);
+
+        File.SetLastWriteTimeUtc(path, stamp.AddMinutes(1));
+        Assert.Equal(100L, Assert.Single(fx.Manager().ListSubagents(fx.SessionId)).Tokens);
+    }
+
+    [Fact]
     public void ListSubagents_returns_empty_when_the_folder_is_missing()
     {
         using var fx = NewFixture();

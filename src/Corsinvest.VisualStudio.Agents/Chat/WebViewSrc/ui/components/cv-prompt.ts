@@ -16,7 +16,6 @@ import { bridge } from '../../core/bridge';
 import { Msg } from '../../core/bridge-messages';
 import type {
     Attachment,
-    SubagentTask,
     AtItemDto,
     SymbolItemDto,
     RateLimitNotification,
@@ -422,7 +421,6 @@ export class CvPrompt extends LitElement implements CommandHost {
     // Notices (rate limit, CLI informational, upload errors) accumulate INSIDE cv-notice-stack: it
     // owns the queue, the dedup, the cap and the auto-dismiss; we just push into it.
     @query('cv-notice-stack') private _noticeStack!: CvNoticeStack | null;
-    @state() private _subagentTasks: SubagentTask[] = appState.subagentTasks;
     // Dedup: don't re-show a rate-limit banner the user dismissed until its key
     // (status:type) changes. _rateKey = the live banner's key (null if not a rate limit).
     private _dismissedRateKey: string | null = null;
@@ -478,9 +476,6 @@ export class CvPrompt extends LitElement implements CommandHost {
         });
         this._subs.on('pendingPermission', (v) => {
             this._pendingPermission = v != null;
-        });
-        this._subs.on('subagentTasks', (v) => {
-            this._subagentTasks = v;
         });
         this._subs.rerenderOn('ui');
     }
@@ -2059,7 +2054,7 @@ export class CvPrompt extends LitElement implements CommandHost {
                             @recording-start=${this._onMicStart}
                             @recording-end=${this._onMicEnd}
                         ></cv-mic-button>
-                        <cv-agents-pill .tasks=${this._subagentTasks}></cv-agents-pill>
+                        <cv-agents-pill></cv-agents-pill>
                         <!-- Before the file chip, not after: that one is the only item here that
                              resizes (it absorbs the row's spare width), so anything past it moves
                              on every editor change. -->

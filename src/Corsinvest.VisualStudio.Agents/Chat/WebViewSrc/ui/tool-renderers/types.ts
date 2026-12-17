@@ -71,4 +71,6 @@ export interface ToolHost extends ToolRowState {
     openPlan(): void;
     /** Open this tool's full error output in VS (resolved by toolUseId). */
     openError(): void;
+    /** Agent tool: move the running foreground agent `toolUseId` to the background. */
+    detachAgent(toolUseId: string): void;
 }

@@ -18,6 +18,7 @@ import type {
     ToolOutputNotification,
     OpenPlanNotification,
     AgentRunTotalsDto,
+    SubagentDetachNotification,
 } from '../../core/types';
 
 // eslint-disable-next-line no-control-regex
@@ -97,6 +98,12 @@ export class BridgeToolHost implements ToolHost {
 
     openAgent(): void {
         this.row.openAgent();
+    }
+
+    detachAgent(toolUseId: string): void {
+        bridge.sendNotification<SubagentDetachNotification>(Msg.fromWebView.chat.subagentDetach, {
+            toolUseId,
+        });
     }
 
     openFile(filePath: string, startLine = 0, endLine = 0): void {
