@@ -160,6 +160,24 @@ public class SubagentUsageDto
     public long DurationMs { get; set; }
 }
 
+/// <summary>One sub-agent of a session, read from its subagents/agent-&lt;id&gt;.meta.json sidecar.
+/// Times come from file attributes, never from the transcript content.</summary>
+public class SubagentSummaryDto
+{
+    public string AgentId { get; set; } = "";
+    public string ToolUseId { get; set; } = "";
+    /// <summary>Null at depth 1.</summary>
+    public string ParentAgentId { get; set; }
+    public string Description { get; set; } = "";
+    public string AgentType { get; set; } = "";
+    public int SpawnDepth { get; set; } = 1;
+    public bool Finished { get; set; }
+    /// <summary>meta.json CreationTimeUtc, ISO 8601.</summary>
+    public string StartedAt { get; set; } = "";
+    /// <summary>agent-&lt;id&gt;.jsonl LastWriteTimeUtc, ISO 8601; empty when there is no transcript.</summary>
+    public string UpdatedAt { get; set; } = "";
+}
+
 /// <summary>A sub-agent started (subagent_started).</summary>
 public class SubagentStartedNotification
 {

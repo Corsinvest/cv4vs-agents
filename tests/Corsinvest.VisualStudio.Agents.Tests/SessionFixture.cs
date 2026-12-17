@@ -90,6 +90,22 @@ internal sealed class SessionFixture : IDisposable
         return sb.ToString();
     }
 
+    /// <summary>The folder holding this session's subagents/ directory sidecars.</summary>
+    public string SubagentsDir => Path.Combine(ConfigDir, "projects",
+        ClaudePaths.ProjectFolderName(WorkingDirectory), SessionId, "subagents");
+
+    /// <summary>Writes subagents/agent-&lt;id&gt;.meta.json (and an empty transcript beside it).</summary>
+    public void WriteSubagentMeta(string agentId, JObject meta, bool withTranscript = true)
+    {
+        Directory.CreateDirectory(SubagentsDir);
+        File.WriteAllText(Path.Combine(SubagentsDir, $"agent-{agentId}.meta.json"),
+            meta.ToString(Formatting.None), new UTF8Encoding(false));
+        if (withTranscript)
+        {
+            File.WriteAllText(Path.Combine(SubagentsDir, $"agent-{agentId}.jsonl"), "");
+        }
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(ConfigDir)) { Directory.Delete(ConfigDir, true); } }

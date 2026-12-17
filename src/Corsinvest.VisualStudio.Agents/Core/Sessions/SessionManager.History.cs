@@ -4,10 +4,12 @@
  */
 
 using Corsinvest.VisualStudio.Agents.Core.Client;
+using Corsinvest.VisualStudio.Agents.Contracts;
 using Corsinvest.VisualStudio.Agents.Helpers;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -708,9 +710,7 @@ internal sealed partial class SessionManager
                         if (string.IsNullOrEmpty(toolUseId)) { continue; }
                         // The agentId IS the file name (agent-<id>.meta.json): the same convention
                         // the transcript uses, so it can be opened straight away.
-                        var name = Path.GetFileNameWithoutExtension(file);   // agent-<id>.meta
-                        ctx._spawnedByToolUse[toolUseId] =
-                            name.Substring("agent-".Length, name.Length - "agent-".Length - ".meta".Length);
+                        ctx._spawnedByToolUse[toolUseId] = AgentIdFromMetaFile(file);
                     }
                     catch { /* a malformed sidecar only costs that one link */ }
                 }
@@ -731,6 +731,58 @@ internal sealed partial class SessionManager
             }
             return null;
         }
+    }
+
+    /// <summary>The id out of a sidecar path: agent-&lt;id&gt;.meta.json.</summary>
+    private static string AgentIdFromMetaFile(string file)
+    {
+        var name = Path.GetFileNameWithoutExtension(file);   // agent-<id>.meta
+        return name.Substring("agent-".Length, name.Length - "agent-".Length - ".meta".Length);
+    }
+
+    /// <summary>The sub-agents of a session, one per subagents/agent-&lt;id&gt;.meta.json, oldest
+    /// first. Times are file attributes (the meta's creation, the transcript's last write): the
+    /// transcripts are never opened. A malformed sidecar is skipped; any other failure gives [].</summary>
+    public SubagentSummaryDto[] ListSubagents(string sessionId)
+    {
+        if (!IsSafePathToken(sessionId)) { return []; }
+        var dir = LongPath(Path.Combine(FolderFor(), sessionId, "subagents"));
+        if (!Directory.Exists(dir)) { return []; }
+        try
+        {
+            var result = new List<SubagentSummaryDto>();
+            foreach (var file in Directory.EnumerateFiles(dir, "agent-*.meta.json"))
+            {
+                try
+                {
+                    var meta = JObject.Parse(File.ReadAllText(file, Encoding.UTF8));
+                    var agentId = AgentIdFromMetaFile(file);
+                    var transcript = Path.Combine(dir, $"agent-{agentId}.jsonl");
+                    result.Add(new SubagentSummaryDto
+                    {
+                        AgentId = agentId,
+                        ToolUseId = meta.Val("toolUseId", ""),
+                        ParentAgentId = meta.Val("parentAgentId", (string)null),
+                        Description = meta.Val("description", ""),
+                        AgentType = meta.Val("agentType", ""),
+                        SpawnDepth = meta.Val("spawnDepth", 1),
+                        Finished = meta.Val("finished", false),
+                        StartedAt = File.GetCreationTimeUtc(file).ToString("o", CultureInfo.InvariantCulture),
+                        UpdatedAt = File.Exists(transcript)
+                            ? File.GetLastWriteTimeUtc(transcript).ToString("o", CultureInfo.InvariantCulture)
+                            : "",
+                    });
+                }
+                catch { /* a malformed sidecar only costs that one row */ }
+            }
+            result.Sort((a, b) =>
+            {
+                var byStart = string.CompareOrdinal(a.StartedAt, b.StartedAt);
+                return byStart != 0 ? byStart : string.CompareOrdinal(a.AgentId, b.AgentId);
+            });
+            return [.. result];
+        }
+        catch (Exception ex) { log.LogException("SessionManager.ListSubagents", ex); return []; }
     }
 
     /// <summary>Read a sub-agent transcript (subagents/agent-<agentId>.jsonl) into a HistoryPage,
