@@ -269,19 +269,7 @@ export class CvApp extends LitElement {
                 appState.pastSubagents = [];
                 return;
             }
-            fetchSubagentList(sessionId)
-                .then((r) => {
-                    // A reply for a session the user has since left is stale.
-                    if (r.sessionId === appState.currentSessionId) {
-                        appState.pastSubagents = r.agents;
-                    }
-                })
-                .catch((e) => {
-                    logger.warn('[agents] list_subagents failed', e);
-                    if (sessionId === appState.currentSessionId) {
-                        appState.pastSubagents = [];
-                    }
-                });
+            this._refreshPastSubagents(sessionId);
         });
         this._subs.on('queuedUuids', (v) => (this._queuedUuids = new Set(v)));
         this._subs.on('status', (v) => (this._status = v));
@@ -1002,6 +990,8 @@ export class CvApp extends LitElement {
                     // notification carries the real outcome; 'stopped' is a cancellation the user
                     // asked for, so only 'failed' turns the row red.
                     const toolUseId = this._subagentTasks.get(d.taskId)?.toolUseId;
+                    // A new chat has no currentSessionId yet, so nothing else refetches the list.
+                    this._refreshPastSubagents(undefined, toolUseId);
                     if (d.status === 'failed' && toolUseId) {
                         const row = this._transcript.findTool(toolUseId);
                         if (row) {
@@ -1286,6 +1276,41 @@ export class CvApp extends LitElement {
             this._loadOlder();
         }
     };
+
+    /** Reload the session's past sub-agents from disk. Without a sessionId the host answers for
+     *  its own current session (a brand-new chat has none here yet). With `expectToolUseId`, one
+     *  retry follows if the agent is missing: its meta file may land just after the end notice. */
+    private _refreshPastSubagents(
+        sessionId?: string,
+        expectToolUseId?: string,
+        retry = true,
+    ): void {
+        fetchSubagentList(sessionId)
+            .then((r) => {
+                // Stale: the reply is for a session the user has since left.
+                const cur = appState.currentSessionId;
+                if (cur !== null && cur !== r.sessionId) {
+                    return;
+                }
+                appState.pastSubagents = r.agents;
+                if (
+                    retry &&
+                    expectToolUseId &&
+                    !r.agents.some((a) => a.toolUseId === expectToolUseId)
+                ) {
+                    setTimeout(
+                        () => this._refreshPastSubagents(sessionId, expectToolUseId, false),
+                        1000,
+                    );
+                }
+            })
+            .catch((e) => {
+                logger.warn('[agents] list_subagents failed', e);
+                if (sessionId && sessionId === appState.currentSessionId) {
+                    appState.pastSubagents = [];
+                }
+            });
+    }
 
     /** Older content exists, there is a session to ask about, and no fetch is in flight. */
     private _canLoadOlder(): boolean {
