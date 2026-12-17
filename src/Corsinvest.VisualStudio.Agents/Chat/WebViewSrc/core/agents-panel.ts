@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: Copyright Corsinvest Srl
  * SPDX-License-Identifier: GPL-3.0-only
  */
-import type { SubagentSummaryDto, SubagentTask } from './types';
+import type { SubagentSummaryDto, SubagentTask, UiEntry, UiToolEntry } from './types';
 
 export type PastSubagent = SubagentSummaryDto;
 
@@ -17,6 +17,7 @@ export interface AgentRow {
     depth: number; // 0 = top level
     parentKey?: string;
     lastTool?: string;
+    activity?: string; // live only: what it is doing now, not its name
     tokens?: number; // live only: the sub-agent's running total
     durationMs?: number; // live only: the reported total, for a row with no startedAt
     startedAt?: number; // ms
@@ -79,6 +80,7 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
             background: t.background === true,
             depth: 0,
             lastTool: t.recentTools[t.recentTools.length - 1],
+            activity: t.activity || undefined,
             tokens: t.usage?.totalTokens,
             durationMs: t.usage?.durationMs,
             startedAt: t.startedAt ?? parseTime(p?.startedAt),
@@ -187,4 +189,380 @@ export function pillState(rows: AgentRows): PillState {
         : rows.finished.length > 0
           ? { kind: 'idle' }
           : { kind: 'hidden' };
+}
+
+/** One level of the detail stack, as the drawer knows it: the agentId reads the file, the
+ *  toolUseId finds the Agent row in the transcript. Either may be missing for a while. */
+export interface AgentRef {
+    key: string;
+    agentId?: string;
+    toolUseId?: string;
+}
+
+export interface DetailStackDiff {
+    entered: AgentRef[];
+    left: AgentRef[];
+    /** Still on the stack, and its agentId arrived since: its file can be read now. */
+    resolved: AgentRef[];
+}
+
+export function detailStackDiff(
+    prev: readonly AgentRef[],
+    next: readonly AgentRef[],
+): DetailStackDiff {
+    const before = new Map(prev.map((r) => [r.key, r]));
+    const after = new Set(next.map((r) => r.key));
+    const entered: AgentRef[] = [];
+    const resolved: AgentRef[] = [];
+    for (const r of next) {
+        const old = before.get(r.key);
+        if (!old) {
+            entered.push(r);
+        } else if (!old.agentId && r.agentId) {
+            resolved.push(r);
+        }
+    }
+    return { entered, left: prev.filter((r) => !after.has(r.key)), resolved };
+}
+
+/** An agent's file opens with the prompt it was launched with and closes with the report it
+ *  handed back, both already on the Agent row. */
+export function dropLaunchEcho(
+    steps: readonly UiEntry[],
+    prompt: string,
+    report: string,
+): UiEntry[] {
+    const p = prompt.trim();
+    const r = report.trim();
+    return steps.filter((e) => {
+        if (e.kind !== 'text') {
+            return true;
+        }
+        const t = e.text?.trim();
+        return !((p && e.role === 'user' && t === p) || (r && e.role === 'assistant' && t === r));
+    });
+}
+
+/**
+ * The agent's file, in file order, plus what the row holds that the file did not have yet: steps
+ * that arrived live between the read and its answer. A held text without a uuid has nothing to
+ * match on, so it is kept only while still streaming (the file has no partial message); a
+ * finished one is in the file already and would show twice. A tool both hold keeps what only
+ * the live side knows (see keepLive).
+ */
+const settled = (s: string): boolean => s === 'done' || s === 'error';
+
+/** The file's copy of a tool, with what the held copy knows that the file cannot: a nested
+ *  Agent's steps and showAll (an open detail holds them), its agentId (live it comes only from
+ *  task_started), the result's extras, and its status while the file has no result yet (a
+ *  result that landed after the read, or a call still running). */
+function keepLive(file: UiToolEntry, held: UiToolEntry, running: boolean): UiToolEntry {
+    const merged: UiToolEntry = {
+        ...file,
+        children: held.children ?? file.children,
+        agentId: held.agentId ?? file.agentId,
+        extras: held.extras ?? file.extras,
+    };
+    // While the agent runs, an error with no result is the replay's mark for a tool still open in
+    // the file, not a failure the tool reported: it does not outrank a live row. Once the agent
+    // has finished it is final: the CLI can end an agent without writing a result for a call
+    // made alongside its last one, and that call is interrupted, as history shows it.
+    // Nor does it ever beat a held copy that has settled: a result that came live is real.
+    const fileSettled =
+        settled(file.status) &&
+        !(file.status === 'error' && !file.result && (running || settled(held.status)));
+    if (!fileSettled) {
+        merged.status = held.status;
+        merged.result = held.result;
+        merged.fullLineCount = held.fullLineCount;
+    }
+    return merged;
+}
+
+export function mergeAgentSteps(
+    fromFile: readonly UiEntry[],
+    held: readonly UiEntry[],
+    keyOf: (e: UiEntry) => string,
+    opts: { running: boolean },
+): UiEntry[] {
+    const out: UiEntry[] = [];
+    const at = new Map<string, number>();
+    for (const e of fromFile) {
+        const k = keyOf(e);
+        const i = at.get(k);
+        if (i === undefined) {
+            at.set(k, out.length);
+            out.push(e);
+        } else {
+            out[i] = e;
+        }
+    }
+    for (const e of held) {
+        const i = at.get(keyOf(e));
+        if (i !== undefined) {
+            const f = out[i];
+            if (f.kind === 'tool' && e.kind === 'tool') {
+                out[i] = keepLive(f, e, opts.running);
+            }
+            continue;
+        }
+        const keep =
+            e.kind === 'tool' || ('uuid' in e && !!e.uuid) || ('streaming' in e && !!e.streaming);
+        if (keep) {
+            at.set(keyOf(e), out.length);
+            out.push(e);
+        }
+    }
+    return out;
+}
+
+/**
+ * Which open detail levels to read again after a task event. Only agents at depth 1 stream their
+ * steps (measured: the CLI sends assistant/user messages with parent_tool_use_id for those
+ * alone); a deeper one reports only task_started / task_progress / task_notification, so its
+ * file is the one source of its steps. `task` is the agent the event is about; `parent`, given
+ * on its end, the agent that launched it, whose Agent row for it settles in its own file.
+ * On its end (`taskEnded`) the task's own detail is read whatever streamed: the final file
+ * settles what the live steps left open (a call the CLI never answered). Returns agentIds,
+ * without repeats.
+ */
+export function detailRefreshTargets(
+    stack: readonly AgentRef[],
+    task: { agentId: string; toolUseId?: string },
+    parent: { agentId?: string; toolUseId?: string } | undefined,
+    hasLiveSteps: (toolUseId: string) => boolean,
+    taskEnded: boolean,
+): string[] {
+    const out: string[] = [];
+    for (const c of parent ? [task, parent] : [task]) {
+        const always = taskEnded && c === task;
+        const ref = stack.find(
+            (r) =>
+                (!!c.agentId && r.agentId === c.agentId) ||
+                (!!c.toolUseId && r.toolUseId === c.toolUseId),
+        );
+        if (!ref) {
+            continue;
+        }
+        const toolUseId = ref.toolUseId ?? c.toolUseId;
+        const agentId = ref.agentId ?? c.agentId;
+        const live = !always && !!toolUseId && hasLiveSteps(toolUseId);
+        if (agentId && !live && !out.includes(agentId)) {
+            out.push(agentId);
+        }
+    }
+    return out;
+}
+
+export interface Timers {
+    set(fn: () => void, ms: number): unknown;
+    clear(handle: unknown): void;
+}
+
+const realTimers: Timers = {
+    set: (fn, ms) => setTimeout(fn, ms),
+    clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+};
+
+/**
+ * Trailing debounce per key, with at most one read in flight and one queued behind it: a burst
+ * of progress events gives one read, and an event during a read gives exactly one more after it,
+ * so the last state is always read.
+ */
+export class DebouncedReads {
+    private readonly _timers = new Map<string, unknown>();
+    private readonly _inFlight = new Set<string>();
+    private readonly _queued = new Set<string>();
+    private readonly _run: (key: string) => Promise<unknown>;
+    private readonly _delayMs: number;
+    private readonly _t: Timers;
+
+    // No parameter properties: the tests run under Node's type stripping, which rejects them.
+    constructor(
+        run: (key: string) => Promise<unknown>,
+        delayMs = 400,
+        timers: Timers = realTimers,
+    ) {
+        this._run = run;
+        this._delayMs = delayMs;
+        this._t = timers;
+    }
+
+    request(key: string): void {
+        const pending = this._timers.get(key);
+        if (pending !== undefined) {
+            this._t.clear(pending);
+        }
+        this._timers.set(
+            key,
+            this._t.set(() => {
+                this._timers.delete(key);
+                if (this._inFlight.has(key)) {
+                    this._queued.add(key);
+                } else {
+                    this._start(key);
+                }
+            }, this._delayMs),
+        );
+    }
+
+    /** Forget every key: a session change or the owner going away. Reads in flight finish. */
+    cancelAll(): void {
+        for (const h of this._timers.values()) {
+            this._t.clear(h);
+        }
+        this._timers.clear();
+        this._queued.clear();
+    }
+
+    /** Forget a key: its timer and any read queued behind the one in flight. */
+    cancel(key: string): void {
+        const pending = this._timers.get(key);
+        if (pending !== undefined) {
+            this._t.clear(pending);
+            this._timers.delete(key);
+        }
+        this._queued.delete(key);
+    }
+
+    private _start(key: string): void {
+        this._inFlight.add(key);
+        void this._run(key)
+            .catch(() => undefined)
+            .finally(() => {
+                this._inFlight.delete(key);
+                if (this._queued.delete(key)) {
+                    this._start(key);
+                }
+            });
+    }
+}
+
+/** One row of a group's tree as the drawer shows it. */
+export interface TreeRow {
+    row: AgentRow;
+    hasChildren: boolean;
+    expanded: boolean;
+    /** Every row below it, at any depth. */
+    descendants: number;
+}
+
+/**
+ * The rows of one group (as buildAgentRows orders them: depth first, each parent before its
+ * children) left visible by the expanded branches. A branch is open by default while it or
+ * anything under it runs; `overrides` holds the user's own choice per row key, which wins, so a
+ * branch the user opened stays open once it finishes. The rows under a collapsed branch are left
+ * out, not hidden: a long session holds many and nobody is looking at them.
+ */
+export function visibleTree(
+    rows: readonly AgentRow[],
+    overrides: ReadonlyMap<string, boolean>,
+): TreeRow[] {
+    const kids = new Map<string, AgentRow[]>();
+    for (const r of rows) {
+        if (r.parentKey !== undefined) {
+            (kids.get(r.parentKey) ?? kids.set(r.parentKey, []).get(r.parentKey)!).push(r);
+        }
+    }
+    const stats = new Map<string, { descendants: number; running: boolean }>();
+    const visit = (r: AgentRow, seen: Set<string>): { descendants: number; running: boolean } => {
+        const known = stats.get(r.key);
+        if (known) {
+            return known;
+        }
+        let descendants = 0;
+        let running = r.running;
+        seen.add(r.key);
+        for (const c of kids.get(r.key) ?? []) {
+            if (seen.has(c.key)) {
+                continue;
+            }
+            const s = visit(c, seen);
+            descendants += 1 + s.descendants;
+            running ||= s.running;
+        }
+        const s = { descendants, running };
+        stats.set(r.key, s);
+        return s;
+    };
+
+    const out: TreeRow[] = [];
+    // Rows deeper than this belong to a collapsed branch.
+    let collapsedAt = Infinity;
+    for (const r of rows) {
+        if (r.depth > collapsedAt) {
+            continue;
+        }
+        collapsedAt = Infinity;
+        const s = visit(r, new Set());
+        const hasChildren = s.descendants > 0;
+        const expanded = hasChildren && (overrides.get(r.key) ?? s.running);
+        if (hasChildren && !expanded) {
+            collapsedAt = r.depth;
+        }
+        out.push({ row: r, hasChildren, expanded, descendants: s.descendants });
+    }
+    return out;
+}
+
+/** The keys from the top of `key`'s branch down to `key`, root first, through parentKey within
+ *  its group: a detail opened from the list starts with its whole path on the stack. Stops at a
+ *  parent the group does not hold, and on a cycle. Empty when the key is not in the group. */
+export function ancestorChain(rows: readonly AgentRow[], key: string): string[] {
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+    const chain: string[] = [];
+    const seen = new Set<string>();
+    for (let r = byKey.get(key); r && !seen.has(r.key); r = byKey.get(r.parentKey ?? '')) {
+        seen.add(r.key);
+        chain.push(r.key);
+        if (r.parentKey === undefined) {
+            break;
+        }
+    }
+    return chain.reverse();
+}
+
+/**
+ * Where an agent file's steps go when its read answers. A row in showAll takes them (the detail,
+ * or the inline Show all); a row the detail stack names takes them too, opening it: a nested
+ * agent's row can arrive with its parent's file after its own read went out. With no row yet
+ * they wait aside, if the stack still wants them; otherwise nobody is looking.
+ */
+export function replyTarget(
+    hasRow: boolean,
+    rowShowAll: boolean,
+    onStack: boolean,
+): 'merge' | 'orphan' | 'drop' {
+    return hasRow && (rowShowAll || onStack) ? 'merge' : !hasRow && onStack ? 'orphan' : 'drop';
+}
+
+/**
+ * What a level of the detail stack needs once rows may have arrived. Opened from the list, all
+ * the levels are read at once and answer in any order: a deep agent's Agent row only exists once
+ * its parent's file is in. 'graft' moves steps read before the row existed under it; 'open'
+ * opens a row that came after its own read was answered, and reads it again.
+ */
+export function levelAttach(
+    hasRow: boolean,
+    rowShowAll: boolean,
+    hasOrphan: boolean,
+): 'ok' | 'aside' | 'graft' | 'open' {
+    if (!hasRow) {
+        return 'aside';
+    }
+    // Steps aside always go under the row once it exists, open or not: an open row with none
+    // would otherwise hide them.
+    if (hasOrphan) {
+        return 'graft';
+    }
+    return rowShowAll ? 'ok' : 'open';
+}
+
+/** The stack levels the breadcrumb shows, by index, with 'gap' where levels are left out: up to
+ *  `max` all of them, past that the first and the last two (the parent and the open agent). */
+export function crumbLevels(depth: number, max = 3): Array<number | 'gap'> {
+    if (depth <= max) {
+        return Array.from({ length: depth }, (_, i) => i);
+    }
+    return [0, 'gap', depth - 2, depth - 1];
 }

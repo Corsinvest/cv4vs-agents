@@ -1,7 +1,46 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Corsinvest Srl
 
-import type { UiEntry, UiToolEntry } from './types';
+import type { ToolResultNotification, UiEntry, UiToolEntry } from './types';
+
+/** Fold a ToolResultNotification into a tool row, returning a new entry. The status comes from
+ *  the result whatever the row held: a replay may have marked it interrupted before the result
+ *  arrived live. */
+export function applyToolResult(e: UiToolEntry, d: ToolResultNotification): UiToolEntry {
+    return {
+        ...e,
+        status: d.isError ? 'error' : 'done',
+        result: d.result ?? '',
+        fullLineCount: d.fullLineCount ?? 0,
+        ...(d.agentId ? { agentId: d.agentId } : {}),
+        // Only written when the tool reported something: an interrupted Agent sends none, and
+        // an empty object here would replace the running badge with a blank one.
+        ...(d.extras ? { extras: d.extras } : {}),
+    };
+}
+
+/**
+ * A replayed tool_use with no tool_result on disk. In a finished session it was never completed
+ * (e.g. an AskUserQuestion closed without an answer): nothing more is coming, so it is marked
+ * interrupted (static red dot) rather than left spinning forever. In the file of an agent still
+ * running it is simply not done yet: `openToolsArePending` leaves it pending for the live
+ * result. Mutates: the entries are the replay's own, not yet in any transcript.
+ */
+export function closeOpenTools(
+    lists: Iterable<readonly UiEntry[]>,
+    openToolsArePending: boolean,
+): void {
+    if (openToolsArePending) {
+        return;
+    }
+    for (const list of lists) {
+        for (const e of list) {
+            if (e.kind === 'tool' && e.status === 'pending') {
+                e.status = 'error';
+            }
+        }
+    }
+}
 
 /** Chain of toolUseId from the root down to a nested entry; empty for a top-level one. */
 type EntryPath = string[];

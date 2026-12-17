@@ -332,7 +332,11 @@ export interface Attachment {
  *  task_* events; removed on task_notification / result. */
 export interface SubagentTask {
     taskId: string;
+    /** The name the parent gave it, from task_started. Progress never overwrites it: the
+     *  description those events carry is what the agent is doing now (`activity`). */
     description: string;
+    /** What it is doing now, from task_progress / task_updated ("Wait 20 seconds"). */
+    activity?: string;
     toolUseId?: string;
     recentTools: string[]; // last 3 tool names: at(-1) is what it is doing now
     summary?: string;

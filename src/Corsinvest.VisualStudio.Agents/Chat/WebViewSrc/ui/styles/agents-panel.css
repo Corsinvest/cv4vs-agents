@@ -114,6 +114,31 @@ cv-agents-panel[overlay] {
     padding-block: 4px;
     border-bottom: 1px solid var(--colorNeutralStroke3);
 }
+/* The branch toggle, one text line tall like the dot; a row with no children keeps the same
+ * width empty so every name starts at the same place. */
+.cv-icon-btn.cv-agents-twisty,
+.cv-agents-twisty-space {
+    flex-shrink: 0;
+    width: 16px;
+    height: 1lh;
+}
+.cv-agents-twisty > .cv-icon {
+    transition: transform var(--durationFaster) var(--curveEasyEase);
+}
+.cv-agents-twisty[aria-expanded='true'] > .cv-icon {
+    transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+    .cv-agents-twisty > .cv-icon {
+        transition: none;
+    }
+}
+/* How many rows a collapsed branch holds. */
+.cv-agents-count {
+    flex-shrink: 0;
+    color: var(--colorNeutralForeground3);
+    font-variant-numeric: tabular-nums;
+}
 /* One text line tall, so the dot lines up with the description whatever the font size. */
 .cv-agents-dot {
     display: flex;
@@ -149,7 +174,8 @@ cv-agents-panel[overlay] {
     gap: 8px;
 }
 .cv-agents-desc {
-    flex: 1;
+    /* Not growing: a collapsed branch's count sits right after the name, the time at the end. */
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -160,7 +186,7 @@ cv-agents-panel[overlay] {
 .cv-agents-time,
 cv-elapsed.cv-agents-time {
     flex-shrink: 0;
-    margin-left: 0;
+    margin-left: auto;
     font-size: 0.92em;
     opacity: 1;
     color: var(--colorNeutralForeground3);
@@ -197,11 +223,85 @@ cv-elapsed.cv-agents-time {
     gap: 6px;
     min-height: 28px;
 }
-.cv-agents-detail-title {
+/* The breadcrumb of the open agent, on one line. Each ancestor gives way first, down to its own
+ * ellipsis; the open agent keeps its room up to a cap, with an ellipsis of its own. */
+.cv-agents-crumbs {
     flex: 1;
     min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+/* Drawn like .cv-icon-btn (base.css): the same subtle background, hover, press and focus ring. */
+.cv-agents-crumb {
+    flex: 0 1 auto;
+    min-width: 3ch;
+    height: 24px;
+    margin: 0;
+    padding: 0 4px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    border: var(--strokeWidthThin) solid transparent;
+    border-radius: var(--borderRadiusMedium);
+    background-color: var(--colorSubtleBackground);
+    color: var(--colorNeutralForeground2);
+    font: inherit;
+    cursor: pointer;
+    outline-style: none;
+    transition:
+        background-color var(--durationFaster) var(--curveEasyEase),
+        color var(--durationFaster) var(--curveEasyEase);
+}
+.cv-agents-crumb:hover {
+    background-color: var(--colorSubtleBackgroundHover);
+    color: var(--colorNeutralForeground2Hover);
+}
+.cv-agents-crumb:hover:active {
+    background-color: var(--colorSubtleBackgroundPressed);
+    color: var(--colorNeutralForeground2Pressed);
+}
+.cv-agents-crumb:focus-visible {
+    box-shadow:
+        var(--shadow4),
+        0 0 0 2px var(--colorStrokeFocus2);
+}
+.cv-agents-crumb-sep,
+.cv-agents-crumb-gap {
+    flex-shrink: 0;
+    color: var(--colorNeutralForeground3);
+}
+.cv-agents-crumb-current {
+    flex-shrink: 0;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 4px;
     font-weight: var(--fontWeightSemibold);
+    color: var(--colorNeutralForeground1);
+}
+
+/* The agent's steps (cv-transcript), with the chat's own rows: a flex column like .cv-exchange,
+ * and the chat's text size rather than the lists' smaller one. */
+.cv-agents-detail-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 6px;
+    font-size: var(--fontSizeBase300);
+}
+.cv-agents-step-agent {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+}
+.cv-agents-step-agent > cv-tool-row {
+    flex: 1;
+    min-width: 0;
+}
+.cv-agents-step-agent[hidden] {
+    display: none;
 }
