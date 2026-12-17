@@ -33,10 +33,13 @@ public class SubagentListTests
 
         // Explicit creation times: the order must not depend on how fast the files were written.
         var t0 = new DateTime(2026, 8, 26, 10, 0, 0, DateTimeKind.Utc);
-        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-a1.meta.json"), t0.AddMinutes(5));
-        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-b2.meta.json"), t0);
-        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-c3.meta.json"), t0.AddMinutes(9));
-        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-d4.meta.json"), t0.AddMinutes(9));
+        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-a1.jsonl"), t0.AddMinutes(5));
+        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-b2.jsonl"), t0);
+        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-c3.jsonl"), t0.AddMinutes(9));
+        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-d4.jsonl"), t0.AddMinutes(9));
+
+        // The meta is rewritten when the agent ends: its creation time must not be the start.
+        File.SetCreationTimeUtc(Path.Combine(fx.SubagentsDir, "agent-b2.meta.json"), t0.AddMinutes(30));
 
         var list = fx.Manager().ListSubagents(fx.SessionId);
 

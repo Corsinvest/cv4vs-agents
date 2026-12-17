@@ -25,6 +25,7 @@ import {
     type FoldRun,
 } from '../../core/exchanges';
 import { openRewindDialog } from '../../core/dialog-host';
+import { hasOpenDialog } from '../../core/dialog-focus';
 import { cleanMessageOnlyText, parseIdeContextTags } from '../../core/ide';
 import './cv-notice-stack';
 import type { CvNoticeStack } from './cv-notice-stack';
@@ -46,6 +47,9 @@ import './cv-lightbox';
 import './cv-permission-banner';
 import './cv-spinner';
 import './cv-tool-row';
+import './cv-agents-panel';
+import type { CvAgentsPanel } from './cv-agents-panel';
+import { buildAgentRows, type AgentRows } from '../../core/agents-panel';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
 import type {
@@ -167,6 +171,15 @@ export class CvApp extends LitElement {
     @state() private _unseen = false;
     private _jumpRaf = 0;
     @query('#system-notices') private _systemNotices!: CvNoticeStack | null;
+    @query('cv-agents-panel') private _agentsPanel!: CvAgentsPanel | null;
+    /** The agents drawer. Per pane and never persisted: a reopened chat starts with it closed. */
+    @state() private _agentsOpen = false;
+    /** Rows for the drawer, rebuilt only when one of the two lists they come from changes. */
+    private _agentRowsCache: {
+        live: SubagentTask[];
+        past: typeof appState.pastSubagents;
+        rows: AgentRows;
+    } | null = null;
 
     private readonly _subs = new StateSubscriptions(this);
     /** Bridge notification handlers; the appState subscriptions live in _subs. */
@@ -272,6 +285,7 @@ export class CvApp extends LitElement {
             this._refreshPastSubagents(sessionId);
         });
         this._subs.on('queuedUuids', (v) => (this._queuedUuids = new Set(v)));
+        this._subs.rerenderOn('pastSubagents', 'subagentTasks');
         this._subs.on('status', (v) => (this._status = v));
         this._subs.on('pendingPermission', (v) => {
             this._awaitingUser = v != null;
@@ -312,6 +326,9 @@ export class CvApp extends LitElement {
         this.addEventListener('show-remote-link', this._onShowRemoteLink);
         // The /rewind command, which needs the transcript this component owns.
         this.addEventListener('open-rewind', this._onOpenRewind);
+        // The composer's agents pill, and the drawer's own close button.
+        this.addEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
+        this.addEventListener('agents-panel-close', this._onAgentsPanelClose);
 
         // Session/system notices: this stack keeps the `top` ones (a per-turn notice is picked up by
         // cv-prompt's own stack listening on the same channel).
@@ -648,6 +665,10 @@ export class CvApp extends LitElement {
                 this.querySelector('cv-prompt')?.forgetPending();
                 appState.currentSessionId = null;
                 appState.pastSubagents = [];
+                // A detail open on the session that went would name an agent the new one lacks.
+                if (this._agentsPanel) {
+                    this._agentsPanel.view = { kind: 'list' };
+                }
                 appState.oldestLoadedOffset = -1;
                 appState.hasMoreHistory = false;
                 appState.loadingOlder = false;
@@ -932,6 +953,12 @@ export class CvApp extends LitElement {
                     });
                     this._subagentTasks = m;
                     this._publishSubagentTasks(m);
+                    // Its agentId comes from its meta file, which the CLI may write a moment
+                    // later: the one retry in _refreshPastSubagents covers that.
+                    this._refreshPastSubagents(
+                        appState.currentSessionId ?? undefined,
+                        d.toolUseId ?? undefined,
+                    );
                     // The Agent row is usually created after this and reads the id in
                     // buildToolEntry; when it got in first, tag it here. Nothing marks the view
                     // stale: the row was just appended, so its render is still pending and will
@@ -1093,6 +1120,8 @@ export class CvApp extends LitElement {
         this.removeEventListener('model-switched', this._onModelSwitched as EventListener);
         this.removeEventListener('pending-remove', this._onPendingRemove as EventListener);
         this.removeEventListener('show-remote-link', this._onShowRemoteLink);
+        this.removeEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
+        this.removeEventListener('agents-panel-close', this._onAgentsPanelClose);
         for (const off of this._offs) {
             off();
         }
@@ -1108,6 +1137,13 @@ export class CvApp extends LitElement {
         }
         // A native popover (model/permission/@ menu) is open → let Esc close it.
         if (document.querySelector(':popover-open')) {
+            return;
+        }
+        // The drawer is the nearest open thing, as a dialog would be: this Esc closes it, and
+        // only the next one stops the turn. A modal dialog above it takes this Esc itself.
+        if (this._agentsOpen && !hasOpenDialog()) {
+            e.preventDefault();
+            this._agentsOpen = false;
             return;
         }
         if (!this._isBusy) {
@@ -1801,10 +1837,10 @@ export class CvApp extends LitElement {
         return next;
     }
 
-    /** Publish the running sub-agents, each linked to the task that launched it and ordered so a
-     *  child follows its parent. The wire has no parent link (task_started only names the Agent
-     *  row) so it is read off the tree, where nesting is the row's position. Recomputed on every
-     *  update: a task can beat its own row by a few ms and would otherwise stay flat. */
+    /** Publish the running sub-agents, each linked to the task that launched it. The wire has no
+     *  parent link (task_started only names the Agent row) so it is read off the tree, where
+     *  nesting is the row's position. Recomputed on every update: a task can beat its own row by a
+     *  few ms and would otherwise stay flat. */
     private _publishSubagentTasks(tasks: Map<string, SubagentTask>): void {
         // The Agent row enclosing the one that launched this task. Descends carrying the current
         // container, so finding the row IS finding its parent.
@@ -1846,18 +1882,40 @@ export class CvApp extends LitElement {
             const parentTool = enclosingToolOf(t.toolUseId);
             return { ...t, parentTaskId: parentTool ? byToolUse.get(parentTool) : undefined };
         });
-        // Depth-first: every task is emitted right after its parent, so the indent in the popover
-        // lines up with who launched whom.
-        const childrenOf = (parentTaskId?: string) =>
-            linked.filter((t) => t.parentTaskId === parentTaskId);
-        const flatten = (parentTaskId?: string): SubagentTask[] =>
-            childrenOf(parentTaskId).flatMap((t) => [t, ...flatten(t.taskId)]);
-        const ordered = flatten(undefined);
-        // A task whose parent is gone (ended while the child runs) would vanish from the walk:
-        // keep it, at top level.
-        const seen = new Set(ordered.map((t) => t.taskId));
-        appState.subagentTasks = [...ordered, ...linked.filter((t) => !seen.has(t.taskId))];
+        // Unordered: buildAgentRows nests and sorts them for the drawer.
+        appState.subagentTasks = linked;
     }
+
+    private get _agentRows(): AgentRows {
+        const live = appState.subagentTasks;
+        const past = appState.pastSubagents;
+        if (this._agentRowsCache?.live !== live || this._agentRowsCache.past !== past) {
+            this._agentRowsCache = { live, past, rows: buildAgentRows(live, past) };
+        }
+        return this._agentRowsCache.rows;
+    }
+
+    private _onAgentsPanelToggle = (): void => {
+        this._agentsOpen = !this._agentsOpen;
+        if (this._agentsOpen) {
+            // A running agent gets its id from its meta file, which the list last read when an
+            // agent ended: read it again so the rows of the ones started since can open a detail.
+            this._refreshPastSubagents(appState.currentSessionId ?? undefined);
+        }
+    };
+
+    /** Opening the drawer runs the dialog's focusing steps, which move focus onto its first
+     *  focusable element: hand it back, so the caret stays where the user types. */
+    private _onAgentsDrawerToggle = (e: Event): void => {
+        const detail = (e as CustomEvent<{ newState?: string } | undefined>).detail;
+        if (detail?.newState === 'open') {
+            this.querySelector('cv-prompt')?.focusInput();
+        }
+    };
+
+    private _onAgentsPanelClose = (): void => {
+        this._agentsOpen = false;
+    };
 
     /** Coalesce to one measurement per frame: a scroll fires far more often than it repaints, and
      *  reading scrollHeight on each event is a forced layout for a value that can't have changed
@@ -2416,52 +2474,60 @@ export class CvApp extends LitElement {
 
     override render() {
         return html`
-            <!-- Session/system notices at the top of the chat: a dead CLI process (with View logs),
-                 CLI informational advisories (a session model this version no longer knows), … .
-                 Turn-scoped ones (rate limit, uploads) live above the composer in cv-prompt: each
-                 stack owns its own queue and keeps only its own position. -->
-            <cv-notice-stack id="system-notices"></cv-notice-stack>
+            <div id="chat-column">
+                <!-- Session/system notices at the top of the chat: a dead CLI process (with View logs),
+                     CLI informational advisories (a session model this version no longer knows), … .
+                     Turn-scoped ones (rate limit, uploads) live above the composer in cv-prompt: each
+                     stack owns its own queue and keeps only its own position. -->
+                <cv-notice-stack id="system-notices"></cv-notice-stack>
 
-            <div id="messages" aria-live="polite">
-                ${
-                    this._transcript.entries.length === 0 && !this._isBusy
-                        ? html`<cv-welcome></cv-welcome>`
-                        : nothing
-                }
-                ${this._exchanges.map((group) => this.renderExchange(group))}
-                ${
-                    // Only the main turn. Sub-agents outliving it are the chip's job: it sits in
-                    // the composer with a live count whether or not a turn is running, and it says
-                    // WHAT is working, which a spinner cannot. Lighting the spinner for them would
-                    // promise a reply that is not coming.
-                    this._isBusy && !this._awaitingUser
-                        ? html`<cv-spinner .status=${this._status}></cv-spinner>`
-                        : nothing
-                }
-                <!-- Last child of the scroller, stuck to its bottom edge: position:sticky keeps it
-                     in view without a wrapper. A wrapper would have been cleaner, but cv-app
-                     renders into the light DOM, and re-parenting #messages moves nodes Lit holds
-                     markers into: the next update then writes a property onto a node that is
-                     gone. -->
-                <fluent-button
-                    id="jump-to-bottom"
-                    shape="circular"
-                    size="small"
-                    icon-only
-                    data-tip="Jump to the latest"
-                    aria-label="Jump to the latest"
-                    ?hidden=${!this._showJump}
-                    ?data-unseen=${this._unseen}
-                    @click=${(): void => this._scrollToBottom()}
-                >
-                    ${unsafeHTML(ChevronDown16Regular)}
-                </fluent-button>
+                <div id="messages" aria-live="polite">
+                    ${
+                        this._transcript.entries.length === 0 && !this._isBusy
+                            ? html`<cv-welcome></cv-welcome>`
+                            : nothing
+                    }
+                    ${this._exchanges.map((group) => this.renderExchange(group))}
+                    ${
+                        // Only the main turn. Sub-agents outliving it are the pill's job: it sits in
+                        // the composer with a live count whether or not a turn is running, and its
+                        // drawer says WHAT is working, which a spinner cannot. Lighting the spinner
+                        // for them would promise a reply that is not coming.
+                        this._isBusy && !this._awaitingUser
+                            ? html`<cv-spinner .status=${this._status}></cv-spinner>`
+                            : nothing
+                    }
+                    <!-- Last child of the scroller, stuck to its bottom edge: position:sticky keeps it
+                         in view without a wrapper. A wrapper would have been cleaner, but cv-app
+                         renders into the light DOM, and re-parenting #messages moves nodes Lit holds
+                         markers into: the next update then writes a property onto a node that is
+                         gone. -->
+                    <fluent-button
+                        id="jump-to-bottom"
+                        shape="circular"
+                        size="small"
+                        icon-only
+                        data-tip="Jump to the latest"
+                        aria-label="Jump to the latest"
+                        ?hidden=${!this._showJump}
+                        ?data-unseen=${this._unseen}
+                        @click=${(): void => this._scrollToBottom()}
+                    >
+                        ${unsafeHTML(ChevronDown16Regular)}
+                    </fluent-button>
+                </div>
+
+                <div id="composer-area">
+                    <cv-permission-banner></cv-permission-banner>
+                    <cv-prompt></cv-prompt>
+                </div>
             </div>
 
-            <div id="composer-area">
-                <cv-permission-banner></cv-permission-banner>
-                <cv-prompt></cv-prompt>
-            </div>
+            <cv-agents-panel
+                .rows=${this._agentRows}
+                ?open=${this._agentsOpen}
+                @toggle=${this._onAgentsDrawerToggle}
+            ></cv-agents-panel>
         `;
     }
 }

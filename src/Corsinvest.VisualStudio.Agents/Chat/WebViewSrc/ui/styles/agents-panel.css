@@ -1,0 +1,207 @@
+/*
+ * SPDX-FileCopyrightText: Copyright Corsinvest Srl
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* The agents drawer (cv-agents-panel, light DOM). The fluent-drawer inside gets only its width,
+ * through its own --drawer-width; everything drawn here is on our own elements. */
+cv-agents-panel {
+    display: block;
+    flex: none;
+    height: 100%;
+    min-width: 0;
+}
+/* A chat too narrow to share the row: the drawer covers it from the right edge instead. */
+cv-agents-panel[overlay] {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    box-shadow: var(--shadow16);
+}
+
+.cv-agents-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+    border-inline-start: 1px solid var(--colorNeutralStroke2);
+}
+/* Wider than the line it sits on, so it can be grabbed without pixel hunting. */
+.cv-agents-resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -3px;
+    width: 6px;
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+}
+.cv-agents-resizer:hover,
+.cv-agents-resizer:focus-visible {
+    background: var(--colorBrandStroke1);
+}
+
+.cv-agents-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px 0 8px;
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+.cv-agents-tabs {
+    flex: 1;
+    min-width: 0;
+}
+
+.cv-agents-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 8px 8px;
+    font-size: var(--fontSizeBase200);
+}
+.cv-agents-empty {
+    padding: 12px 4px;
+    color: var(--colorNeutralForeground3);
+}
+
+.cv-agents-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 28px;
+    font-size: var(--fontSizeBase100);
+    font-weight: var(--fontWeightSemibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--colorNeutralForeground3);
+}
+.cv-agents-stopall {
+    min-width: 0;
+}
+/* Red like the per-row stop: grey reads as disabled. On the glyph, not the fluent-button. */
+.cv-agents-stop-glyph {
+    display: inline-block;
+    vertical-align: -2px;
+    margin-inline-end: 6px;
+    color: var(--colorStatusDangerForeground1, #d13438);
+}
+.cv-agents-stop,
+.cv-icon-btn.cv-agents-stop:hover,
+.cv-icon-btn.cv-agents-stop:hover:active {
+    color: var(--colorStatusDangerForeground1, #d13438);
+}
+
+.cv-agents-finished {
+    margin-top: 8px;
+}
+.cv-agents-finished > summary {
+    cursor: pointer;
+    padding: 4px 0;
+    color: var(--colorNeutralForeground3);
+    user-select: none;
+}
+
+.cv-agents-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding-block: 4px;
+    border-bottom: 1px solid var(--colorNeutralStroke3);
+}
+/* One text line tall, so the dot lines up with the description whatever the font size. */
+.cv-agents-dot {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    width: 7px;
+    height: 1lh;
+    color: var(--colorNeutralForeground3);
+}
+.cv-agents-dot::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.cv-agents-dot.active {
+    color: var(--colorBrandBackground);
+    animation: dotBlink 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    .cv-agents-dot.active {
+        animation: none;
+    }
+}
+.cv-agents-main {
+    flex: 1;
+    min-width: 0;
+}
+.cv-agents-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+.cv-agents-desc {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--colorNeutralForeground1);
+}
+/* cv-elapsed carries the transcript badge's margin and dimming; here it is a column. */
+.cv-agents-time,
+cv-elapsed.cv-agents-time {
+    flex-shrink: 0;
+    margin-left: 0;
+    font-size: 0.92em;
+    opacity: 1;
+    color: var(--colorNeutralForeground3);
+    font-variant-numeric: tabular-nums;
+}
+.cv-agents-meta {
+    display: flex;
+    gap: 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 0.92em;
+    color: var(--colorNeutralForeground3);
+}
+/* The figure brighter than the words around it, as the old chip had it. */
+.cv-agents-tok {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    color: var(--colorNeutralForeground2);
+    font-variant-numeric: tabular-nums;
+}
+.cv-agents-now {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cv-agents-actions {
+    display: flex;
+    flex-shrink: 0;
+}
+
+.cv-agents-detail-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+}
+.cv-agents-detail-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--fontWeightSemibold);
+}

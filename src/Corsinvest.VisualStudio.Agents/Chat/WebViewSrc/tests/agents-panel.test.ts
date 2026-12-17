@@ -48,8 +48,8 @@ test('past agents nest under their parentAgentId, depth-first', () => {
     assert.deepEqual(
         r.finished.map((x) => [x.key, x.depth]),
         [
-            ['a1', 0],
-            ['a2', 1],
+            ['tu-a1', 0],
+            ['tu-a2', 1],
         ],
     );
 });
@@ -83,7 +83,7 @@ test('running sorts by start, finished by end newest first, ties by key', () => 
     );
     assert.deepEqual(
         old.finished.map((x) => x.key),
-        ['y', 'w', 'x'],
+        ['tu-y', 'tu-w', 'tu-x'],
     );
 });
 
@@ -101,9 +101,9 @@ test('a finished child of a running parent is top-level in finished', () => {
     );
     assert.deepEqual(
         r.running.map((x) => x.key),
-        ['a1'],
+        ['tu-a1'],
     );
-    assert.equal(r.finished[0].key, 'a2');
+    assert.equal(r.finished[0].key, 'tu-a2');
     assert.equal(r.finished[0].depth, 0);
     assert.equal(r.finished[0].parentKey, undefined);
 });
@@ -145,7 +145,7 @@ test('an ended live task linked to a past entry takes endedAt and sorts newest f
     );
     assert.deepEqual(
         r.finished.map((x) => x.key),
-        ['a1', 'a2'],
+        ['tu-a1', 'tu-a2'],
     );
     assert.equal(r.finished[0].endedAt, Date.parse('2026-01-01T00:09:00Z'));
     assert.equal(r.finished[0].taskId, 't1');
@@ -155,4 +155,50 @@ test('an unfinished past entry with no live counterpart is under finished', () =
     const r = buildAgentRows([], [past('a1', { finished: false })]);
     assert.equal(r.running.length, 0);
     assert.equal(r.finished[0].running, false);
+});
+
+test('a live row carries the task usage: tokens and the reported duration', () => {
+    const r = buildAgentRows(
+        [task('t1', { usage: { totalTokens: 48000, toolUses: 3, durationMs: 9000 } })],
+        [],
+    );
+    assert.equal(r.running[0].tokens, 48000);
+    assert.equal(r.running[0].durationMs, 9000);
+});
+
+test('a past row has no tokens: the meta file does not carry them', () => {
+    const r = buildAgentRows([], [past('a1')]);
+    assert.equal(r.finished[0].tokens, undefined);
+});
+
+test('a live row keeps its key when the meta file links it, and meta children point at it', () => {
+    const alone = buildAgentRows([task('t1', { toolUseId: 'tu-a1', startedAt: 1 })], []);
+    const linked = buildAgentRows(
+        [task('t1', { toolUseId: 'tu-a1', startedAt: 1 })],
+        [past('a1', { finished: false }), past('a2', { finished: false, parentAgentId: 'a1' })],
+    );
+    assert.equal(alone.running[0].key, 'tu-a1');
+    assert.equal(linked.running[0].key, 'tu-a1');
+    assert.equal(linked.running[0].agentId, 'a1');
+    // Parents resolve within one list: with the linked task ended, it and its past-only child
+    // are both under finished, and the child points at the live key.
+    const ended = buildAgentRows(
+        [task('t1', { toolUseId: 'tu-a1', startedAt: 1, status: 'completed' })],
+        [past('a1'), past('a2', { parentAgentId: 'a1' })],
+    );
+    assert.equal(ended.finished.find((x) => x.taskId === 't1')?.key, 'tu-a1');
+    assert.equal(ended.finished.find((x) => x.agentId === 'a2')?.parentKey, 'tu-a1');
+});
+
+test('a live child linked by meta parentAgentId points at the live key of its parent', () => {
+    const r = buildAgentRows(
+        [
+            task('t1', { toolUseId: 'tu-a1', startedAt: 1 }),
+            task('t2', { toolUseId: 'tu-a2', startedAt: 2 }),
+        ],
+        [past('a1', { finished: false }), past('a2', { finished: false, parentAgentId: 'a1' })],
+    );
+    const child = r.running.find((x) => x.taskId === 't2');
+    assert.equal(child?.parentKey, 'tu-a1');
+    assert.equal(child?.depth, 1);
 });

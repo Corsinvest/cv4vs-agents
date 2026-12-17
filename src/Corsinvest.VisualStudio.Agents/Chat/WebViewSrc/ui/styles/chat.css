@@ -3,6 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
+/* The conversation's column of #app, beside the agents drawer. No position of its own: what
+ * positions against #app keeps doing so. */
+#chat-column {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
 #messages {
     flex: 1;
     overflow-y: auto;

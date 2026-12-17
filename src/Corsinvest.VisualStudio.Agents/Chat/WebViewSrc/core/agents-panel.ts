@@ -7,7 +7,7 @@ import type { SubagentSummaryDto, SubagentTask } from './types';
 export type PastSubagent = SubagentSummaryDto;
 
 export interface AgentRow {
-    key: string; // agentId when known, else taskId
+    key: string; // stable: toolUseId, else taskId (live) or agentId (past)
     agentId?: string; // opens the detail; absent for a live task not yet linked
     toolUseId?: string; // scroll target in the chat
     taskId?: string; // present only while live: stop/detach
@@ -17,6 +17,8 @@ export interface AgentRow {
     depth: number; // 0 = top level
     parentKey?: string;
     lastTool?: string;
+    tokens?: number; // live only: the sub-agent's running total
+    durationMs?: number; // live only: the reported total, for a row with no startedAt
     startedAt?: number; // ms
     endedAt?: number; // ms, finished only
 }
@@ -48,15 +50,22 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
 
     const rows: AgentRow[] = [];
     const keyOfTask = new Map<string, string>();
+    // Meta files name parents by agentId; a linked row answers to its live key.
+    const keyOfAgent = new Map<string, string>();
     const parentTaskOf = new Map<string, string | undefined>();
+    const parentAgentOf = new Map<string, string | undefined>();
     const linkedPast = new Set<PastSubagent>();
 
     for (const t of live) {
         const p = t.toolUseId ? pastByTool.get(t.toolUseId) : undefined;
+        // The live key, linked or not: the meta link arrives later and must not rename the row
+        // (an open detail holds it).
+        const key = t.toolUseId ?? t.taskId;
         if (p) {
             linkedPast.add(p);
+            keyOfAgent.set(p.agentId, key);
+            parentAgentOf.set(key, p.parentAgentId ?? undefined);
         }
-        const key = p?.agentId ?? t.taskId;
         keyOfTask.set(t.taskId, key);
         parentTaskOf.set(key, t.parentTaskId);
         const running = !ENDED_STATUSES.has(t.status ?? '');
@@ -70,28 +79,22 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
             background: t.background === true,
             depth: 0,
             lastTool: t.recentTools[t.recentTools.length - 1],
+            tokens: t.usage?.totalTokens,
+            durationMs: t.usage?.durationMs,
             startedAt: t.startedAt ?? parseTime(p?.startedAt),
             endedAt: running ? undefined : parseTime(p?.updatedAt),
         });
     }
 
-    const parentOf = new Map<string, string | undefined>();
-    for (const [key, parentTask] of parentTaskOf) {
-        parentOf.set(key, parentTask ? keyOfTask.get(parentTask) : undefined);
-    }
-
     for (const p of past) {
         if (linkedPast.has(p)) {
-            const own = p.parentAgentId ?? undefined;
-            // The live parent link wins; the meta file fills the gap while it is unsettled.
-            if (own && !parentOf.get(p.agentId)) {
-                parentOf.set(p.agentId, own);
-            }
             continue;
         }
-        parentOf.set(p.agentId, p.parentAgentId ?? undefined);
+        const key = p.toolUseId || p.agentId;
+        keyOfAgent.set(p.agentId, key);
+        parentAgentOf.set(key, p.parentAgentId ?? undefined);
         rows.push({
-            key: p.agentId,
+            key,
             agentId: p.agentId,
             toolUseId: p.toolUseId || undefined,
             description: p.description,
@@ -101,6 +104,18 @@ export function buildAgentRows(live: SubagentTask[], past: PastSubagent[]): Agen
             startedAt: parseTime(p.startedAt),
             endedAt: parseTime(p.updatedAt),
         });
+    }
+
+    const parentOf = new Map<string, string | undefined>();
+    for (const r of rows) {
+        const parentTask = parentTaskOf.get(r.key);
+        const parentAgent = parentAgentOf.get(r.key);
+        // The live parent link wins; the meta file fills the gap while it is unsettled.
+        parentOf.set(
+            r.key,
+            (parentTask ? keyOfTask.get(parentTask) : undefined) ??
+                (parentAgent ? (keyOfAgent.get(parentAgent) ?? parentAgent) : undefined),
+        );
     }
 
     const group = (list: AgentRow[], cmp: (a: AgentRow, b: AgentRow) => number): AgentRow[] => {

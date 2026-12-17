@@ -9,31 +9,39 @@ once). They run on their own, report back, and the main turn continues.
 
 That is powerful and easy to lose track of: several agents can be running at once, each burning
 tokens, and a chat that simply streamed everything would drown you. The extension surfaces them in
-two places: a **live panel** while they run, and **collapsible rows** in the conversation.
+two places: the **Agents panel** beside the conversation, and **collapsible rows** in the
+conversation.
 
-## While they run: the composer chip
+## The Agents pill and panel
 
-As soon as a sub-agent starts, a chip appears in the composer toolbar: a bot icon with a **badge
-counting the active sub-agents**. It is only there while something is running: no sub-agents, no
-chip.
+As soon as the session has a sub-agent, an **Agents** pill appears in the composer toolbar. While
+some are running it is blue, with a pulsing dot and the count ("2 agents"); once they have all
+finished it turns grey and just says "Agents". A session that never launched one shows no pill.
+Opening a past session counts the sub-agents it ran too.
 
-Clicking it opens the sub-agents panel:
+Clicking the pill opens the **Agents panel** on the right of the chat, and clicking it again closes
+it, as do the panel's close button and **Esc**. While the panel is open, the first Esc closes it
+and a second one stops the turn. Drag the panel's left edge to resize it; the width is remembered.
+When the pane is too narrow to fit both, the panel covers the conversation instead of sitting
+beside it.
 
-![Sub-agents panel](../../../../images/chat/subagents-panel.png)
-
-Each row shows:
+The panel lists the running agents first, oldest first, then a closed **N finished** section,
+newest first, which opens on a click. Agents launched by another agent are indented under it. Each
+running row shows:
 
 | | |
 |---|---|
 | A live dot | the agent is running |
 | Description | what it was asked to do |
-| Current tool · totals | the tool it is using right now, then tool count and tokens spent |
 | Elapsed | how long it has been running |
-| Run in the background | lets the main turn finish without waiting for this agent; it moves under **Background** and keeps running |
+| Current tool · tokens | the tool it is using right now, then the tokens it has spent |
+| Run in the background | lets the main turn finish without waiting for this agent; it keeps running |
 | Stop | ends that agent |
+| Show in chat | the agent's row in the conversation |
+| `>` | the agent's details |
 
-Plus **Stop all** in the header, which stops every one of them. Agents launched by another agent
-are indented under it.
+**Stop all**, above the running rows, stops every one of them. A finished row keeps the last two
+buttons and shows how long the agent ran.
 
 The current tool matters more than it looks: with several near-identical agents ("Run build
 simulation loop", "Run scan simulation loop") it is often the only thing that tells them apart.

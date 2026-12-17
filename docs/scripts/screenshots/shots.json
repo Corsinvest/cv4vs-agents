@@ -881,15 +881,14 @@
           "wait": 500
         },
         {
-          "click": "cv-subagent-chip >> nth=0"
+          "click": "cv-agents-pill fluent-button >> nth=0"
         },
         {
           "wait": 700
         }
       ],
       "clip": [
-        "cv-subagent-chip div.popover",
-        "#composer-area"
+        "cv-agents-panel"
       ],
       "after": [
         {

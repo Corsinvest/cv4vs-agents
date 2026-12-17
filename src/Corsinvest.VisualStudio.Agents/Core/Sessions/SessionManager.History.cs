@@ -767,7 +767,10 @@ internal sealed partial class SessionManager
                         AgentType = meta.Val("agentType", ""),
                         SpawnDepth = meta.Val("spawnDepth", 1),
                         Finished = meta.Val("finished", false),
-                        StartedAt = File.GetCreationTimeUtc(file).ToString("o", CultureInfo.InvariantCulture),
+                        // The CLI rewrites the meta when the agent ends, so its creation time is the
+                        // end; the transcript is created when the agent starts.
+                        StartedAt = File.GetCreationTimeUtc(File.Exists(transcript) ? transcript : file)
+                            .ToString("o", CultureInfo.InvariantCulture),
                         UpdatedAt = File.Exists(transcript)
                             ? File.GetLastWriteTimeUtc(transcript).ToString("o", CultureInfo.InvariantCulture)
                             : "",
