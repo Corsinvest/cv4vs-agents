@@ -225,24 +225,6 @@ export function detailStackDiff(
     return { entered, left: prev.filter((r) => !after.has(r.key)), resolved };
 }
 
-/** An agent's file opens with the prompt it was launched with and closes with the report it
- *  handed back, both already on the Agent row. */
-export function dropLaunchEcho(
-    steps: readonly UiEntry[],
-    prompt: string,
-    report: string,
-): UiEntry[] {
-    const p = prompt.trim();
-    const r = report.trim();
-    return steps.filter((e) => {
-        if (e.kind !== 'text') {
-            return true;
-        }
-        const t = e.text?.trim();
-        return !((p && e.role === 'user' && t === p) || (r && e.role === 'assistant' && t === r));
-    });
-}
-
 /**
  * The agent's file, in file order, plus what the row holds that the file did not have yet: steps
  * that arrived live between the read and its answer. A held text without a uuid has nothing to
@@ -523,8 +505,8 @@ export function ancestorChain(rows: readonly AgentRow[], key: string): string[] 
 }
 
 /**
- * Where an agent file's steps go when its read answers. A row in showAll takes them (the detail,
- * or the inline Show all); a row the detail stack names takes them too, opening it: a nested
+ * Where an agent file's steps go when its read answers. A row in showAll takes them (an open
+ * detail holds it); a row the detail stack names takes them too, opening it: a nested
  * agent's row can arrive with its parent's file after its own read went out. With no row yet
  * they wait aside, if the stack still wants them; otherwise nobody is looking.
  */

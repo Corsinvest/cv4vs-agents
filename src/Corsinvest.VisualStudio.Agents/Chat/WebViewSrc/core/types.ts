@@ -485,15 +485,15 @@ export interface AskQuestion {
 }
 
 /** A tool row's nested children (the Agent tool's transcript today; the mechanism is generic).
- *  Memory-minimal: at most the 3 most-recent items are kept; expand fetches more lazily. */
+ *  Memory-minimal: at most the 3 most-recent items are kept until the drawer's detail opens the
+ *  agent and reads its whole file. Never drawn under the row: the detail is where they show. */
 export interface ToolChildren {
-    /** The kept child rows/messages (≤3 collapsed, the full list once "Show all" fetched). */
+    /** The kept child rows/messages (≤3, the full list while a detail holds the agent). */
     items: UiEntry[];
-    /** True once a 4th child arrived: more exist beyond the kept items. A flag, not a count:
-     *  the "…" only signals "more", never the number. */
+    /** True once a 4th child arrived: more exist beyond the kept items. */
     hasMore: boolean;
-    /** Show-all: `items` holds the full transcript and the view renders all of it, vs the
-     *  last-3 ring. Collapse ("Reduce") clears it. Distinct from the row's open/closed state. */
+    /** `items` holds the full transcript, not the last-3 ring: set while the drawer's detail
+     *  shows this agent, cleared when it leaves. */
     showAll: boolean;
 }
 

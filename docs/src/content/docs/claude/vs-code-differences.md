@@ -46,9 +46,9 @@ and DTE, not tied to C#/VB only. See [MCP tools](/cv4vs-agents/mcp-tools/).
 
 ## Sub-agents you can see and control
 
-Their tool calls are grouped under the Agent row that spawned them (last 3 steps, **Show all** for
-the full run) instead of being interleaved into the transcript, and a chip in the composer counts the
-ones still running; click it to stop any of them, or all. See
+Each one is a single row in the transcript instead of its tool calls interleaved into it; the row
+opens the agent's whole run in an Agents panel beside the chat, which also lists every agent of the
+session and stops any of them, or all. A pill in the composer counts the ones still running. See
 [Sub-agents](/cv4vs-agents/chat/sub-agents/).
 
 ## Pane attention notifications

@@ -99,15 +99,12 @@ public class ToolOutputNotification
     public string ToolName { get; set; }
 }
 
-/// <summary>Fetch a sub-agent's full transcript on expand (chat_get_subagent). sessionId
+/// <summary>Fetch a sub-agent's full transcript for the agents drawer (chat_get_subagent). sessionId
 /// optional (falls back to the client's current session).</summary>
 public class GetSubagentRequest
 {
     public string AgentId { get; set; }
     public string SessionId { get; set; }
-    // True → the WebView wants only the last ≤PreviewLines rows (chevron expand); false/absent → the
-    // whole transcript (Show all).
-    public bool Preview { get; set; }
 }
 
 /// <summary>List a session's past sub-agents (list_subagents). sessionId optional (falls back to

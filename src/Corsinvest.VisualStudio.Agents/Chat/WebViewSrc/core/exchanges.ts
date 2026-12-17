@@ -72,8 +72,11 @@ export function pendingLast(
  * or that is addressed to them, not the work in between: their answers (AskUserQuestion), the plan
  * they approved or sent back (ExitPlanMode), the task list (TodoWrite, and the TaskCreate/TaskUpdate
  * that replaced it), and prose the model sends them (Brief, still SendUserMessage on the wire).
+ * Agent too: its compact row is the way into the agent's own steps in the drawer, so hiding it
+ * would leave an agent launched by another agent with no way in.
  */
 const KEPT_WHEN_TOOL_CALLS_HIDDEN: ReadonlySet<string> = new Set([
+    'Agent',
     'AskUserQuestion',
     'ExitPlanMode',
     'TodoWrite',

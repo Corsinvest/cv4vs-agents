@@ -54,7 +54,8 @@ Clicking a file path opens the file in VS.
   result.
 - **MCP tools** read `MCP Tool` then `server · tool`, with input and output as indented,
   highlighted JSON, never clipped.
-- **Agent** rows group a sub-agent's own tool calls: see [Sub-agents](/cv4vs-agents/chat/sub-agents/).
+- **Agent** rows are one line per sub-agent and open its steps in the Agents panel: see
+  [Sub-agents](/cv4vs-agents/chat/sub-agents/).
 
 A failed row has a **Show error details** button; with **Show tool errors inline** on, the error is
 shown under the output instead. A row left unfinished in a reopened session is shown as failed.
@@ -77,9 +78,9 @@ a `/` that starts a word opens the menu anywhere in the text, and what you typed
 is removed once it has run. `/view`, `/hide` or `/tools` bring the slider itself to the top of the
 list. The mode is shared by every open chat.
 
-Kept in every mode: your answers to questions, plan decisions, the task list, and a call waiting
-for your approval. In Focus and Hide tools an answered question starts closed, down to its header
-(`Question · Answered`); its chevron opens it.
+Kept in every mode: your answers to questions, plan decisions, the task list, the Agent rows (the
+way into a sub-agent's steps), and a call waiting for your approval. In Focus and Hide tools an
+answered question starts closed, down to its header (`Question · Answered`); its chevron opens it.
 
 ![The task list in the conversation](../../../../images/chat/todo-list.png)
 

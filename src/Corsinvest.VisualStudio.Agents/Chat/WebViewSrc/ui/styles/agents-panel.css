@@ -62,7 +62,7 @@ cv-agents-panel[overlay] {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 6px 8px 8px;
+    padding: 6px 8px 16px;
     font-size: var(--fontSizeBase200);
 }
 .cv-agents-empty {
@@ -222,6 +222,14 @@ cv-elapsed.cv-agents-time {
     align-items: center;
     gap: 6px;
     min-height: 28px;
+    /* Pinned while the steps scroll, so the breadcrumb and back stay in reach. It also covers the
+     * body's top padding, or the steps would show through above it. */
+    position: sticky;
+    top: -6px;
+    z-index: 1;
+    margin-top: -6px;
+    padding: 6px 0 4px;
+    background-color: var(--colorNeutralBackground1);
 }
 /* The breadcrumb of the open agent, on one line. Each ancestor gives way first, down to its own
  * ellipsis; the open agent keeps its room up to a cap, with an ellipsis of its own. */
@@ -234,7 +242,7 @@ cv-elapsed.cv-agents-time {
     overflow: hidden;
     white-space: nowrap;
 }
-/* Drawn like .cv-icon-btn (base.css): the same subtle background, hover, press and focus ring. */
+/* A link on hover, the way fluent-link draws it; the focus ring is .cv-icon-btn's (base.css). */
 .cv-agents-crumb {
     flex: 0 1 auto;
     min-width: 3ch;
@@ -251,17 +259,14 @@ cv-elapsed.cv-agents-time {
     font: inherit;
     cursor: pointer;
     outline-style: none;
-    transition:
-        background-color var(--durationFaster) var(--curveEasyEase),
-        color var(--durationFaster) var(--curveEasyEase);
+    transition: color var(--durationFaster) var(--curveEasyEase);
 }
 .cv-agents-crumb:hover {
-    background-color: var(--colorSubtleBackgroundHover);
-    color: var(--colorNeutralForeground2Hover);
+    color: var(--colorBrandForegroundLinkHover);
+    text-decoration: underline;
 }
 .cv-agents-crumb:hover:active {
-    background-color: var(--colorSubtleBackgroundPressed);
-    color: var(--colorNeutralForeground2Pressed);
+    color: var(--colorBrandForegroundLinkPressed);
 }
 .cv-agents-crumb:focus-visible {
     box-shadow:
@@ -292,16 +297,4 @@ cv-elapsed.cv-agents-time {
     gap: 8px;
     padding-top: 6px;
     font-size: var(--fontSizeBase300);
-}
-.cv-agents-step-agent {
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
-}
-.cv-agents-step-agent > cv-tool-row {
-    flex: 1;
-    min-width: 0;
-}
-.cv-agents-step-agent[hidden] {
-    display: none;
 }

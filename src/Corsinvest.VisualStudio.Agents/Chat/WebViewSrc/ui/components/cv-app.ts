@@ -47,12 +47,12 @@ import {
 } from './cv-transcript';
 import './cv-agents-panel';
 import type { AgentDetail, CvAgentsPanel } from './cv-agents-panel';
+import type { AgentOpenDetail } from './cv-tool-row';
 import {
     buildAgentRows,
     DebouncedReads,
     detailRefreshTargets,
     detailStackDiff,
-    dropLaunchEcho,
     levelAttach,
     mergeAgentSteps,
     replyTarget,
@@ -202,7 +202,7 @@ export class CvApp extends LitElement {
     private readonly _detailRefresh = new DebouncedReads((agentId) =>
         this._loadAgentTranscript(agentId),
     );
-    /** Reads of an agent's file in flight, by agentId: two can overlap (detail and Show all). */
+    /** Reads of an agent's file in flight, by agentId: two can overlap (opening and a refresh). */
     @state() private _detailLoading = new Map<string, number>();
     private _detailCache: AgentDetail | null = null;
     /** Rows for the drawer, rebuilt only when one of the two lists they come from changes. */
@@ -341,9 +341,8 @@ export class CvApp extends LitElement {
         // never depends on where the caret is. Skipped when a permission/Ask prompt
         // is open: there Esc cancels the prompt (the banner handles it, with stopPropagation).
         window.addEventListener('keydown', this._onGlobalEsc);
-        // A nested Agent box toggled. Expand: fetch the full transcript (subagent_loaded
-        // upserts it + sets expanded). Collapse: drop back to the last 3 here.
-        this.addEventListener('subagent-toggle', this._onChildrenToggle as EventListener);
+        // An Agent row in the chat clicked: the drawer opens on that agent.
+        this.addEventListener('agent-open', this._onAgentOpen as EventListener);
         // A compact separator's <details> opened for the first time: fetch the summary
         // (lazy, cached via the entry's `loaded` flag: collapse/re-expand doesn't refetch).
         this.addEventListener('compact-expand', this._onCompactExpand as EventListener);
@@ -1171,7 +1170,7 @@ export class CvApp extends LitElement {
             this._jumpRaf = 0;
         }
         window.removeEventListener('keydown', this._onGlobalEsc);
-        this.removeEventListener('subagent-toggle', this._onChildrenToggle as EventListener);
+        this.removeEventListener('agent-open', this._onAgentOpen as EventListener);
         this.removeEventListener('compact-expand', this._onCompactExpand as EventListener);
         this.removeEventListener('model-switched', this._onModelSwitched as EventListener);
         this.removeEventListener('pending-remove', this._onPendingRemove as EventListener);
@@ -1294,23 +1293,8 @@ export class CvApp extends LitElement {
                 if (e.kind !== 'tool') {
                     continue;
                 }
-                let children = childrenByParent.get(e.toolUseId);
+                const children = childrenByParent.get(e.toolUseId);
                 if (children?.length) {
-                    // The sub-agent's first message echoes the launch prompt, already shown as
-                    // the Agent row's IN: drop it here too, matching the live path (_appendEntry).
-                    // History replay bypasses that filter, so without this the echo reappears as
-                    // a user bubble when a session is reopened.
-                    const prompt = String(e.data?.input?.prompt ?? '').trim();
-                    if (prompt) {
-                        children = children.filter(
-                            (c) =>
-                                !(
-                                    c.kind === 'text' &&
-                                    c.role === 'user' &&
-                                    c.text?.trim() === prompt
-                                ),
-                        );
-                    }
                     e.children = {
                         items: children.slice(-3),
                         hasMore: children.length > 3,
@@ -1483,23 +1467,13 @@ export class CvApp extends LitElement {
     }
 
     /** Append `entry` under the tool row `parentId`, or to the root list when there is no parent
-     *  or it isn't in the tree. The ring of three and the upsert live in Transcript.appendChild;
-     *  what stays here is the one thing that is a rendering decision: dropping the sub-agent's
-     *  echo of its own launch prompt. */
+     *  or it isn't in the tree. The ring of three and the upsert live in Transcript.appendChild.
+     *  The sub-agent's echo of its launch prompt stays: the compact Agent row no longer shows the
+     *  prompt, so the drawer's detail is where it is read. */
     private _appendEntry(entry: UiEntry, parentId?: string): void {
         if (parentId) {
             this._liveStepParents.add(parentId);
-            const parent = this._transcript.findTool(parentId);
-            if (parent) {
-                // The sub-agent's first message echoes the prompt the Agent tool was
-                // launched with: it's already shown as the Agent row's IN, so drop the duplicate.
-                if (
-                    entry.kind === 'text' &&
-                    entry.role === 'user' &&
-                    entry.text?.trim() === String(parent.data?.input?.prompt ?? '').trim()
-                ) {
-                    return;
-                }
+            if (this._transcript.findTool(parentId)) {
                 this._mutate(() => this._transcript.appendChild(parentId, entry, CvApp._childKey));
                 this._markUnseen();
                 return;
@@ -1515,112 +1489,6 @@ export class CvApp extends LitElement {
         }
     }
 
-    /** Expand/collapse a nested Agent box (CustomEvent from cv-tool-row). */
-    private _onChildrenToggle = (
-        e: CustomEvent<{ agentId: string; expand: boolean; preview?: boolean }>,
-    ): void => {
-        const { agentId, expand, preview } = e.detail ?? {};
-        const parent = agentId ? this._transcript.findToolByAgentId(agentId) : null;
-        if (!parent) {
-            return;
-        }
-        // A history Agent may not have fetched anything yet.
-        const kids = parent.children ?? { items: [], hasMore: false, showAll: false };
-        if (expand) {
-            // Rule: history FETCHES, live SHOWS what it already has in memory.
-            //  - preview (first chevron expand): fetch only if children are empty (history). Live
-            //    already streamed them in → no fetch.
-            //  - Show all (preview=false): mark showAll; fetch the whole transcript only if there's
-            //    more than we hold (hasMore = a history preview). Live/already-full → just show all.
-            // The CLI writes the transcript as the agent runs, so a fetch mid-run returns
-            // everything that has happened so far: no need to special-case a running agent.
-            // Show all sets the flag; preview (chevron open) leaves it as it is: false, unless the
-            // drawer's detail holds the agent whole. Row open/closed is the component's own
-            // `_expanded`, not tracked here.
-            this._mutate(() =>
-                this._transcript.update<UiToolEntry>(parent.id, (e) => ({
-                    ...e,
-                    children: {
-                        ...(e.children ?? kids),
-                        showAll: !preview || !!e.children?.showAll,
-                    },
-                })),
-            );
-
-            if (!preview) {
-                // More on disk than we hold: a history preview. Live or already full just shows.
-                if (kids.hasMore) {
-                    this._loadAgentTranscript(agentId);
-                }
-                return;
-            }
-            // History preview: fetch only when nothing is held. Live already streamed them in.
-            if (kids.items.length > 0) {
-                return;
-            }
-            fetchSubagent(agentId, { preview: true })
-                .then((data) => {
-                    const p = this._transcript.findToolByAgentId(data.agentId);
-                    if (!p) {
-                        return;
-                    }
-                    const steps = this._subagentSteps(p, data.events ?? []);
-                    this._mutate(() =>
-                        this._transcript.update<UiToolEntry>(p.id, (e) => {
-                            // The detail took it whole meanwhile: its own read fills it.
-                            if (e.children?.showAll) {
-                                return e;
-                            }
-                            let list = e.children?.items ?? [];
-                            for (const child of steps) {
-                                list = this._upsertChild(list, child);
-                            }
-                            // The last 3, with "…" when more exist.
-                            return {
-                                ...e,
-                                children: {
-                                    items: list.slice(-3),
-                                    hasMore: list.length > 3,
-                                    showAll: false,
-                                },
-                            };
-                        }),
-                    );
-                })
-                .catch(() => {
-                    /* timeout / not found: leave the kept children as-is */
-                });
-        } else {
-            // "Reduce" (Show all → off): show the last 3 again, but KEEP the full list in memory so a
-            // later Show all doesn't refetch (and live never can). renderChildren slices the view.
-            // hasMore reflects that more is held than shown.
-            this._mutate(() =>
-                this._transcript.update<UiToolEntry>(parent.id, (e) => {
-                    const c = e.children ?? kids;
-                    return {
-                        ...e,
-                        children: { ...c, showAll: false, hasMore: c.items.length > 3 },
-                    };
-                }),
-            );
-        }
-    };
-
-    /** A sub-agent file's steps, without the launch prompt and closing report the Agent row
-     *  already shows in its own cells. Their events carry no parentToolUseId, so the
-     *  _replayEvents post-pass filter doesn't reach them. */
-    private _subagentSteps(
-        p: UiToolEntry,
-        events: HistoryEventDto[],
-        openToolsArePending = false,
-    ): UiEntry[] {
-        return dropLaunchEcho(
-            this._replayEvents(events, openToolsArePending),
-            String(p.data?.input?.prompt ?? ''),
-            p.result ?? '',
-        );
-    }
-
     /**
      * Read an agent's whole file and hold it under its Agent row, which must already be in
      * showAll (Transcript.appendChild then keeps every live step too). The file is the base and
@@ -1633,20 +1501,20 @@ export class CvApp extends LitElement {
             agentId,
             (this._detailLoading.get(agentId) ?? 0) + 1,
         );
-        return fetchSubagent(agentId, { preview: false })
+        return fetchSubagent(agentId)
             .then((data) => {
                 const p = this._rowForAgent(data.agentId);
                 const onStack = this._detailRefs.some(
                     (r) => r.agentId === data.agentId || (!!p && r.toolUseId === p.toolUseId),
                 );
-                // Off the stack and back to its last 3 while the read was out (detail left,
-                // Reduce): holding the whole file now would undo that.
+                // Off the stack and back to its last 3 while the read was out (detail left):
+                // holding the whole file now would undo that.
                 switch (replyTarget(!!p, !!p?.children?.showAll, onStack)) {
                     case 'merge': {
                         const running = this._agentStillRunning(data.agentId, p);
                         this._mergeIntoRow(
                             p!,
-                            this._subagentSteps(p!, data.events ?? [], running),
+                            this._replayEvents(data.events ?? [], running),
                             running,
                         );
                         break;
@@ -1731,7 +1599,7 @@ export class CvApp extends LitElement {
                     const running = this._agentStillRunning(agentId!, row);
                     this._mergeIntoRow(
                         row!,
-                        this._subagentSteps(row!, this._orphanEvents.get(agentId!) ?? [], running),
+                        this._replayEvents(this._orphanEvents.get(agentId!) ?? [], running),
                         running,
                     );
                     this._orphanEvents.delete(agentId!);
@@ -1752,7 +1620,7 @@ export class CvApp extends LitElement {
                         })),
                     );
                     // A read still out answers on this row now that it exists. A row that already
-                    // holds all its steps (an inline Reduce keeps them) needs no read.
+                    // holds all its steps needs no read.
                     if (
                         agentId &&
                         !this._detailLoading.has(agentId) &&
@@ -2006,19 +1874,6 @@ export class CvApp extends LitElement {
         };
     }
 
-    /** Upsert `entry` into `list` by child key: replace the matching entry (keeps the
-     *  freshest version) or append a new one. Returns a new array (Lit reactivity). */
-    private _upsertChild(list: UiEntry[], entry: UiEntry): UiEntry[] {
-        const key = CvApp._childKey(entry);
-        const i = list.findIndex((e) => CvApp._childKey(e) === key);
-        if (i < 0) {
-            return [...list, entry];
-        }
-        const next = [...list];
-        next[i] = entry;
-        return next;
-    }
-
     /** Publish the running sub-agents, each linked to the task that launched it. The wire has no
      *  parent link (task_started only names the Agent row) so it is read off the tree, where
      *  nesting is the row's position. Recomputed on every update: a task can beat its own row by a
@@ -2084,6 +1939,33 @@ export class CvApp extends LitElement {
             // agent ended: read it again so the rows of the ones started since can open a detail.
             this._refreshPastSubagents(appState.currentSessionId ?? undefined);
         }
+    };
+
+    /** An Agent row in the chat: the drawer opens, or stays open, on that agent's detail. The
+     *  drawer keys its rows by toolUseId, which a running agent replayed from its file may be
+     *  all it has; agentId finds a past one listed without it. */
+    private _onAgentOpen = (e: CustomEvent<AgentOpenDetail>): void => {
+        const { agentId, toolUseId, description } = e.detail ?? {};
+        const panel = this._agentsPanel;
+        if (!panel || (!agentId && !toolUseId)) {
+            return;
+        }
+        const { running, finished } = this._agentRows;
+        const row = [...running, ...finished].find(
+            (r) =>
+                (!!toolUseId && r.toolUseId === toolUseId) ||
+                (!!agentId && (r.agentId === agentId || r.taskId === agentId)),
+        );
+        if (!this._agentsOpen) {
+            this._agentsOpen = true;
+            this._refreshPastSubagents(appState.currentSessionId ?? undefined);
+        }
+        const tool = toolUseId ? this._transcript.findTool(toolUseId) : null;
+        panel.openAgent(row?.key ?? toolUseId ?? agentId!, {
+            description: String(tool?.data?.input?.description ?? description ?? ''),
+            agentId: agentId || undefined,
+            toolUseId,
+        });
     };
 
     /** Opening the drawer runs the dialog's focusing steps, which move focus onto its first

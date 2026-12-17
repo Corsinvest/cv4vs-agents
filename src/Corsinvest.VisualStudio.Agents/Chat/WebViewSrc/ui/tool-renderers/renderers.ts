@@ -239,6 +239,16 @@ export class AgentRenderer extends ToolRenderer {
     override isRunning(): boolean {
         return this.host.status === 'pending' || this._activeTask() != null;
     }
+    /** One line, never expanded: the steps, the prompt and the report are read in the agents
+     *  drawer, which a click on the row opens on this agent. */
+    override row(): TemplateResult {
+        return this.chrome({
+            body: null,
+            open: false,
+            onClick: () => this.host.openAgent(),
+            chevron: false,
+        });
+    }
     override header(): TemplateResult {
         const desc = truncate(String(this.host.input.description ?? ''), 80);
         // Elapsed time while the sub-agent runs (the dot handles the spinner). cv-elapsed owns the
@@ -258,39 +268,35 @@ export class AgentRenderer extends ToolRenderer {
                     ${done.toolUses === 1 ? 'tool' : 'tools'}</span
                 >`
               : nothing;
-        return html`${this.nameSpan('Agent')}${this.detailSpan(desc)}${badge}`;
-    }
-    // IN = the sub-agent prompt (like the VS Code extension).
-    override inputText(): string {
-        return String(
-            this.host.input.prompt ?? this.host.input.message ?? this.host.input.description ?? '',
-        );
-    }
-    // IN is the prompt we handed the sub-agent, OUT the report it handed back: prose on both
-    // sides, so they render as markdown and in full. Keeping the pair on the row itself puts the
-    // answer next to the question, where it is readable without scrolling past the nested rows.
-    override body(): TemplateResult | null {
-        const inText = this.inputText();
-        return inText ? this.ioGrid(inText, { markdown: true }) : null;
-    }
-    // A sub-agent's whole transcript (prompt IN + nested rows) is a lot of content, so the
-    // row starts collapsed even when previews are on (dot + description until expanded) and
-    // keeps its chevron visible at rest so it reads as expandable. A click toggles it like
-    // any other tool. This is the only tool that opts into it.
-    override defaultCollapsed(): boolean {
-        return true;
-    }
-    // The chevron must appear while the sub-agent runs, not only once it finishes, so the row can be
-    // opened to follow the live children. Expandable when there's a prompt body OR any child yet.
-    protected override hasExpandableContent(): boolean {
-        // An Agent is always expandable: it has a prompt body, and even at 0 children the chevron must
-        // show so expanding can kick the lazy preview fetch (history). agentId makes that explicit.
-        return this.body() !== null || this.host.agentId !== '' || this.host.childCount > 0;
+        // While it runs, what it is doing now (task_progress) beats the name of its last tool.
+        const last = active
+            ? active.activity ||
+              active.recentTools[active.recentTools.length - 1] ||
+              this.host.lastChildTool
+            : this.host.lastChildTool;
+        return html`${this.nameSpan('Agent')}${this.detailSpan(
+            html`<span class="cv-agent-desc" data-tip=${desc}>${desc}</span>`,
+        )}${
+            last
+                ? html`<span class="cv-agent-last" data-tip=${last}
+                      >${truncate(last.replace(/^running\s+/i, ''), 40)}</span
+                  >`
+                : nothing
+        }${badge}`;
     }
     protected override renderHeaderActions(): TemplateResult | typeof nothing {
-        // Show-all only makes sense once the transcript is open. The error button isn't ours to
-        // render: headerActions() adds it on a failed row whatever we return here.
-        return this.host.expanded ? this.host.componentHeaderActions() : nothing;
+        return html`<button
+            class="cv-icon-btn"
+            type="button"
+            data-tip="Open in the agents panel"
+            aria-label="Open in the agents panel"
+            @click=${(e: Event) => {
+                e.stopPropagation();
+                this.host.openAgent();
+            }}
+        >
+            <span class="cv-icon cv-icon-chevron-right"></span>
+        </button>`;
     }
 }
 

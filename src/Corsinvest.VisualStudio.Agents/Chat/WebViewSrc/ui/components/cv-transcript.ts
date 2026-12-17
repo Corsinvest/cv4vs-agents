@@ -32,9 +32,6 @@ export interface EntryContext {
     queuedUuids: ReadonlySet<string>;
     /** The agent transcript the rows live in ('' for the session): routes their open-output. */
     containerAgentId: string;
-    /** Draws an Agent tool row with something around it (the drawer adds its way in). The row
-     *  passed is never hidden: hiding is then the wrapper's job. */
-    wrapAgent?: (e: UiToolEntry, row: TemplateResult, hidden: boolean) => TemplateResult;
 }
 
 /** How a view mode lays out a list of entries: which are hidden, where the Focus folds sit. */
@@ -115,9 +112,6 @@ export function renderSteps(
 /** `hidden` reaches tool rows and thinking: the kinds the view modes fold or remove. */
 export function renderEntry(e: UiEntry, ctx: EntryContext, hidden = false) {
     if (e.kind === 'tool') {
-        if (ctx.wrapAgent && e.data?.name === 'Agent') {
-            return ctx.wrapAgent(e, renderToolRow(e, ctx, false), hidden);
-        }
         return renderToolRow(e, ctx, hidden);
     }
     return e.role === 'thinking'
@@ -171,8 +165,6 @@ function renderToolRow(e: UiToolEntry, ctx: EntryContext, hidden: boolean) {
         .extras=${e.extras ?? null}
         .agentId=${e.agentId ?? ''}
         .containerAgentId=${ctx.containerAgentId}
-        .hasMore=${e.children?.hasMore ?? false}
-        .showAll=${e.children?.showAll ?? false}
     ></cv-tool-row>`;
 }
 
@@ -193,7 +185,6 @@ export class CvTranscript extends LitElement {
     /** Still growing: the last fold run shows what is running. */
     @property({ type: Boolean }) live = false;
     @property() containerAgentId = '';
-    @property({ attribute: false }) wrapAgent: EntryContext['wrapAgent'] = undefined;
 
     /** Focus folds the user opened, by FoldRun.key. */
     @state() private _openFolds = new Set<string>();
@@ -228,7 +219,6 @@ export class CvTranscript extends LitElement {
         return renderSteps(this.items, layout, {
             queuedUuids: NO_QUEUE,
             containerAgentId: this.containerAgentId,
-            wrapAgent: this.wrapAgent,
             openFolds: this._openFolds,
             live: this.live,
             onFoldToggle: this._toggleFold,

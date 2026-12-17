@@ -9,8 +9,8 @@ once). They run on their own, report back, and the main turn continues.
 
 That is powerful and easy to lose track of: several agents can be running at once, each burning
 tokens, and a chat that simply streamed everything would drown you. The extension surfaces them in
-two places: the **Agents panel** beside the conversation, and **collapsible rows** in the
-conversation.
+two places: the **Agents panel** beside the conversation, and a **one-line row** in the
+conversation that opens it.
 
 ## The Agents pill and panel
 
@@ -49,25 +49,28 @@ simulation loop", "Run scan simulation loop") it is often the only thing that te
 Background and async sub-agents are tracked too: the turn is reported as *finished* only once they
 have actually finished, not when the main reply ends.
 
-## In the conversation: nested rows
+## In the conversation: one row per agent
 
-The Agent row starts closed: its title, a running clock and the chevron. Open it and you get the
-prompt the sub-agent was given (**IN**), its report once it has one (**OUT**), and its own tool
-calls nested underneath, populated as they happen. The box shows the **last 3** steps; a `…` line
-above them says there are earlier ones.
+Each sub-agent is a single line in the conversation, whatever its size: its description, a dot for
+its state, what it is doing now (or the last tool it ran), and how long it has been running; once
+it has finished, the run's totals (`1m 23s · 12k tok · 8 tools`). The row never opens in place.
+Clicking it, or its `>`, opens the Agents panel on that agent's details; if the panel is already
+open it switches to that agent. `‹` in the panel goes back to the list.
 
-**Show all**, in the row's header, loads the whole run, every step in order. **Reduce** goes back
-to the last 3. A button under the nested rows copies the sub-agent's output.
+The details are the agent's whole run, in order: the prompt it was given, every step it took, and
+the report it handed back, drawn like the conversation and with the same view mode. An Agent row
+among those steps opens the agent it launched, one level further down; the title shows the path,
+and `‹` climbs back up one level at a time.
 
-![An Agent row opened: the prompt it was given, its report, and the run's totals in the title](../../../../images/chat/agent-row.png)
+![The row of a sub-agent that has finished, with the run's totals](../../../../images/chat/agent-row.png)
 
 This is the same lazy rule the rest of the chat follows: nothing heavy is loaded until you ask for
-it. A sub-agent that ran for two hundred steps costs nothing to scroll past, and shows everything
-the moment you ask.
+it. A sub-agent that ran for two hundred steps costs one line to scroll past, and its file is read
+only when its details open.
 
-Sub-agent transcripts are replayed in history too, so re-opening an old session shows the same
-nested structure; again, fetched only when you ask. A sub-agent that failed turns its Agent row
-red; one you stopped does not.
+The row stays in every view mode, Hide tools included: it is the way into the agent's steps. Past
+sessions show the same rows, and their details are read from the session's files. A sub-agent
+that failed turns its Agent row red; one you stopped does not.
 
 ## Stopping them
 

@@ -788,12 +788,11 @@ internal sealed partial class SessionManager
         catch (Exception ex) { log.LogException("SessionManager.ListSubagents", ex); return []; }
     }
 
-    /// <summary>Read a sub-agent transcript (subagents/agent-<agentId>.jsonl) into a HistoryPage,
-    /// same shape as ReadHistoryRaw. fullFile=false reads only the tail (enough for the last few
-    /// tools); true reads the whole file. Missing file or empty agentId → empty page (no throw).</summary>
-    public HistoryPage ReadSubagentHistory(string sessionId, string agentId, bool fullFile)
+    /// <summary>Read a whole sub-agent transcript (subagents/agent-<agentId>.jsonl) into a
+    /// HistoryPage, same shape as ReadHistoryRaw. Missing file or empty agentId → empty page (no throw).</summary>
+    public HistoryPage ReadSubagentHistory(string sessionId, string agentId)
     {
-        using var _ = log.PerfSpan($"ReadSubagentHistory({agentId}, full={fullFile})");
+        using var _ = log.PerfSpan($"ReadSubagentHistory({agentId})");
         // agentId/sessionId reach here from the WebView; reject anything that isn't a
         // plain id token so they can't traverse out of the session dir into the path.
         if (!IsSafePathToken(sessionId) || !IsSafePathToken(agentId)) { return new HistoryPage { Messages = [] }; }
@@ -803,21 +802,17 @@ internal sealed partial class SessionManager
         if (!File.Exists(path)) { return new HistoryPage { Messages = [] }; }
         try
         {
-            // fullFile reads the whole transcript (expand "show all"): ReadWindow caps
-            // at LiteReadWindowBytes, which would silently drop the newest entries of a
-            // file larger than 64 KB. The tail path keeps the cheap 64 KB window.
-            string[] lines;
-            if (fullFile)
+            // The whole file, not ReadWindow: that caps at LiteReadWindowBytes, which would
+            // silently drop the newest entries of a file larger than 64 KB. FileShare.ReadWrite
+            // because the CLI may still be appending to a running agent's file.
+            var lines = new List<string>();
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(fs, Encoding.UTF8))
             {
-                lines = File.ReadAllLines(path, Encoding.UTF8);
+                string line;
+                while ((line = reader.ReadLine()) is not null) { lines.Add(line); }
             }
-            else
-            {
-                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                var size = fs.Length;
-                lines = ReadWindow(fs, Math.Max(0, size - LiteReadWindowBytes), dropPartialFirstLine: size > LiteReadWindowBytes);
-            }
-            return BuildHistoryPageFromLines(lines, SubagentContext.Read(dir, log));
+            return BuildHistoryPageFromLines([.. lines], SubagentContext.Read(dir, log));
         }
         catch (Exception ex) { log.LogException("SessionManager.ReadSubagentHistory", ex); return new HistoryPage { Messages = [] }; }
     }

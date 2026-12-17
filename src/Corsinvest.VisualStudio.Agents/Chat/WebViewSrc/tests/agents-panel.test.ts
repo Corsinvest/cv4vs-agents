@@ -11,7 +11,6 @@ import {
     DebouncedReads,
     detailRefreshTargets,
     detailStackDiff,
-    dropLaunchEcho,
     mergeAgentSteps,
     levelAttach,
     pillState,
@@ -253,25 +252,6 @@ test('detailStackDiff: an agentId arriving for an open level resolves it, once',
     const after = { key: 'a', toolUseId: 'tu', agentId: 'A' };
     assert.deepEqual(detailStackDiff([before], [after]).resolved, [after]);
     assert.deepEqual(detailStackDiff([after], [after]).resolved, []);
-});
-
-test('dropLaunchEcho drops the launch prompt and the closing report only', () => {
-    const steps = [
-        text('user', ' do it '),
-        tool('t1'),
-        text('assistant', 'working'),
-        text('assistant', 'done.'),
-    ];
-    const out = dropLaunchEcho(steps, 'do it', 'done.');
-    assert.deepEqual(
-        out.map((e) => (e.kind === 'tool' ? e.toolUseId : e.text)),
-        ['t1', 'working'],
-    );
-});
-
-test('dropLaunchEcho with no prompt or report keeps everything', () => {
-    const steps = [text('user', ''), text('assistant', '')];
-    assert.equal(dropLaunchEcho(steps, '', '').length, 2);
 });
 
 test('mergeAgentSteps: file order, then live steps the file did not have yet', () => {

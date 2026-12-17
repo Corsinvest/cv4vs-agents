@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: Copyright Corsinvest Srl
  * SPDX-License-Identifier: GPL-3.0-only
  */
-import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
+import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import './cv-elapsed';
 import './cv-transcript';
@@ -24,8 +24,8 @@ import type {
     SubagentCancelNotification,
     SubagentDetachNotification,
     UiEntry,
-    UiToolEntry,
 } from '../../core/types';
+import type { AgentOpenDetail } from './cv-tool-row';
 
 export type AgentsPanelView = { kind: 'list' } | { kind: 'detail'; stack: string[] };
 
@@ -40,7 +40,7 @@ export interface AgentDetail {
 
 /** What the drawer last knew of an agent on the stack: its row can leave the lists (a running
  *  one ends before the past list has it) while its detail is open. */
-interface KnownAgent {
+export interface KnownAgent {
     description: string;
     agentId?: string;
     toolUseId?: string;
@@ -184,6 +184,16 @@ export class CvAgentsPanel extends LitElement {
         const stack = chain.length > 0 ? chain : ancestorChain(finished, key);
         this._openedFrom = key;
         this.view = { kind: 'detail', stack: stack.length > 0 ? stack : [key] };
+    }
+
+    /** From outside the drawer (an Agent row in the chat): whatever it showed, it now shows this
+     *  agent, at the top of its branch as from the list. `known` covers an agent the lists do not
+     *  hold yet. */
+    openAgent(key: string, known?: KnownAgent): void {
+        if (known) {
+            this._known.set(key, known);
+        }
+        this._openFromList(key);
     }
 
     private _rowByKey(key: string): AgentRow | undefined {
@@ -638,7 +648,7 @@ export class CvAgentsPanel extends LitElement {
                           .pendingToolUseId=${this.pendingToolUseId}
                           ?live=${running}
                           .containerAgentId=${detail.agentId ?? ''}
-                          .wrapAgent=${this._wrapAgent}
+                          @agent-open=${this._onStepAgentOpen}
                       ></cv-transcript>`
                     : html`<div class="cv-agents-empty">
                           ${!detail || detail.loading ? 'Loading…' : 'No steps yet.'}
@@ -646,17 +656,19 @@ export class CvAgentsPanel extends LitElement {
             }`;
     }
 
-    /** An agent this one launched: its row, and the way into its own detail, one level down. */
-    private _wrapAgent = (e: UiToolEntry, row: TemplateResult, hidden: boolean) => {
-        const known: KnownAgent = {
-            description: String(e.data?.input?.description ?? ''),
-            agentId: e.agentId,
-            toolUseId: e.toolUseId,
-        };
-        return html`<div class="cv-agents-step-agent" ?hidden=${hidden}>
-            ${row}
-            ${this._iconBtn('chevron-right', 'Details', () => this.openDetail(e.toolUseId, known))}
-        </div>`;
+    /** An Agent row among the steps: the agent it launched opens one level down, here, rather
+     *  than at the top as the chat's rows do (cv-app handles those). */
+    private _onStepAgentOpen = (e: Event): void => {
+        e.stopPropagation();
+        const d = (e as CustomEvent<AgentOpenDetail>).detail;
+        const key = d?.toolUseId || d?.agentId;
+        if (key) {
+            this.openDetail(key, {
+                description: d.description ?? '',
+                agentId: d.agentId || undefined,
+                toolUseId: d.toolUseId || undefined,
+            });
+        }
     };
 
     private _renderTab() {
