@@ -15,6 +15,8 @@ import type {
     GetHistoryResponse,
     GetSubagentRequest,
     GetSubagentResponse,
+    ListSubagentsRequest,
+    ListSubagentsResponse,
     GetUsageRequest,
     UsageDto,
     GetContextUsageRequest,
@@ -65,6 +67,11 @@ export const GetHistoryReq = new RequestType<GetHistoryRequest, GetHistoryRespon
 export const GetSubagentReq = new RequestType<GetSubagentRequest, GetSubagentResponse>(
     Msg.fromWebView.chat.getSubagent,
     Msg.toWebView.chat.subagentLoaded,
+);
+
+export const ListSubagentsReq = new RequestType<ListSubagentsRequest, ListSubagentsResponse>(
+    Msg.fromWebView.chat.listSubagents,
+    Msg.toWebView.chat.subagentsListed,
 );
 
 export const GetCompactSummaryReq = new RequestType<

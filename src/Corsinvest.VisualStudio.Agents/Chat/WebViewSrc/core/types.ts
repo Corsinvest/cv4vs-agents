@@ -155,6 +155,8 @@ export type { HistoryEventDto } from './generated/HistoryEventDto';
 export type { GetHistoryResponse } from './generated/GetHistoryResponse';
 export type { HistoryLoadedNotification } from './generated/HistoryLoadedNotification';
 export type { GetSubagentResponse } from './generated/GetSubagentResponse';
+export type { ListSubagentsResponse } from './generated/ListSubagentsResponse';
+export type { SubagentSummaryDto } from './generated/SubagentSummaryDto';
 
 /** Prefill the composer (`ui_set_composer`). Generated from C# by TypeGen. */
 export type { SetComposerNotification } from './generated/SetComposerNotification';
@@ -244,6 +246,7 @@ export interface RewindPoint {
 export type { ToolOutputNotification } from './generated/ToolOutputNotification';
 export type { OpenPlanNotification } from './generated/OpenPlanNotification';
 export type { GetSubagentRequest } from './generated/GetSubagentRequest';
+export type { ListSubagentsRequest } from './generated/ListSubagentsRequest';
 export type { SubagentCancelNotification } from './generated/SubagentCancelNotification';
 export type { SubagentDetachNotification } from './generated/SubagentDetachNotification';
 export type { GetHistoryRequest } from './generated/GetHistoryRequest';

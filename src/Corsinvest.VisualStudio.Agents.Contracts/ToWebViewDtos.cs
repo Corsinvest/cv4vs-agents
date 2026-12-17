@@ -496,6 +496,14 @@ public class GetSubagentResponse
     public bool HasMore { get; set; }
 }
 
+/// <summary>A session's past sub-agents (subagents_listed), echoing the session they belong to so
+/// the page can drop a reply for a session it has since left.</summary>
+public class ListSubagentsResponse
+{
+    public string SessionId { get; set; } = "";
+    public SubagentSummaryDto[] Agents { get; set; } = [];
+}
+
 /// <summary>A compaction's full summary text on expand (compact_summary_result).</summary>
 public class GetCompactSummaryResponse
 {

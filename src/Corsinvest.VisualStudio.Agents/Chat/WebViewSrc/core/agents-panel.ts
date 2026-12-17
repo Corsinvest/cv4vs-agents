@@ -2,20 +2,9 @@
  * SPDX-FileCopyrightText: Copyright Corsinvest Srl
  * SPDX-License-Identifier: GPL-3.0-only
  */
-import type { SubagentTask } from './types';
+import type { SubagentSummaryDto, SubagentTask } from './types';
 
-/** Mirrors the C# SubagentSummaryDto; replaced by the generated type once it exists. */
-export interface PastSubagent {
-    agentId: string;
-    toolUseId: string;
-    parentAgentId: string | null;
-    description: string;
-    agentType: string;
-    spawnDepth: number;
-    finished: boolean;
-    startedAt: string;
-    updatedAt: string;
-}
+export type PastSubagent = SubagentSummaryDto;
 
 export interface AgentRow {
     key: string; // agentId when known, else taskId

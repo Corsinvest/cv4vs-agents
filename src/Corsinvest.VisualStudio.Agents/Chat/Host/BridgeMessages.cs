@@ -133,6 +133,7 @@ internal static class BridgeMessages
             /// open). Single-flight host-side: a no-op if one is already running.</summary>
             public const string StartStatsIndex = "start_stats_index";
             public const string GetSubagent = "get_subagent";
+            public const string ListSubagents = "list_subagents";
             public const string SubagentCancel = "subagent_cancel";
             /// <summary>Detach one sub-agent from the turn, so the turn stops waiting on it. Keyed
             /// by toolUseId, which is what the CLI takes. One-way.</summary>
@@ -242,6 +243,8 @@ internal static class BridgeMessages
             public const string Models = "chat_models";
             /// <summary>Response to get_subagent: full sub-agent transcript (all blocks).</summary>
             public const string SubagentLoaded = "subagent_loaded";
+            /// <summary>Response to list_subagents: the session's past sub-agents.</summary>
+            public const string SubagentsListed = "subagents_listed";
             /// <summary>A sub-agent (Agent/Skill/Task) started: show it as active.</summary>
             public const string SubagentStarted = "subagent_started";
             /// <summary>Sub-agent progress: last tool, summary, usage (tokens/tools/duration).</summary>

@@ -50,6 +50,31 @@ internal sealed partial class WebViewMessageHandler
         }).FileAndForget(nameof(WebViewMessageHandler));
     }
 
+    private void HandleListSubagents(JObject data, int? id)
+    {
+        if (id is not int reqId) { return; }
+        ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+        {
+            var req = data.ToObject<Contracts.ListSubagentsRequest>();
+            var sessionId = req.SessionId ?? client.SessionId;
+            if (string.IsNullOrEmpty(sessionId))
+            {
+                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                bridge.SendError(BridgeMessages.ToWebView.Chat.SubagentsListed, reqId,
+                    "sub-agent list unavailable (no session)");
+                return;
+            }
+            // The reader returns an empty list on error, so the page just sees no agents.
+            var agents = await Task.Run(() => Sessions.ListSubagents(sessionId));
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            bridge.SendResponse(BridgeMessages.ToWebView.Chat.SubagentsListed, reqId, new Contracts.ListSubagentsResponse
+            {
+                SessionId = sessionId,
+                Agents = agents,
+            });
+        }).FileAndForget(nameof(WebViewMessageHandler));
+    }
+
     private void HandleGetCompactSummary(JObject data, int? id)
     {
         if (id is not int reqId) { return; }

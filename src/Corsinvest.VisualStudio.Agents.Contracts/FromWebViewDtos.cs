@@ -110,6 +110,13 @@ public class GetSubagentRequest
     public bool Preview { get; set; }
 }
 
+/// <summary>List a session's past sub-agents (list_subagents). sessionId optional (falls back to
+/// the client's current session).</summary>
+public class ListSubagentsRequest
+{
+    public string SessionId { get; set; }
+}
+
 /// <summary>Lazily fetch a stripped image's bytes (chat_get_image). sessionId is optional
 /// (falls back to the client's current session). BlockIdx defaults to -1 so an absent value
 /// fails the >= 0 guard, matching the old data.Val default.</summary>

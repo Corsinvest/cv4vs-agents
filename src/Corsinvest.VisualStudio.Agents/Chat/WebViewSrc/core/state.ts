@@ -15,6 +15,7 @@ import type {
     PendingPermission,
     PermissionMode,
     SlashCommandDto,
+    SubagentSummaryDto,
     SubagentTask,
     Theme,
     VsOptionsDto,
@@ -77,6 +78,9 @@ export interface AppState {
     oldestLoadedOffset: number;
     hasMoreHistory: boolean;
     loadingOlder: boolean;
+
+    // Sub-agents the session had on disk, listed when it loads or resumes (empty until then).
+    pastSubagents: SubagentSummaryDto[];
 
     // Token usage of the most recent main-thread assistant message (NOT
     // sub-agents), in the CLI wire format. `null` until the first one arrives.
@@ -204,6 +208,7 @@ const _impl = new StoreImpl<AppState>({
     oldestLoadedOffset: -1,
     hasMoreHistory: false,
     loadingOlder: false,
+    pastSubagents: [],
     contextUsage: null,
     cacheAnchorMs: null,
     cacheCompactedMs: null,

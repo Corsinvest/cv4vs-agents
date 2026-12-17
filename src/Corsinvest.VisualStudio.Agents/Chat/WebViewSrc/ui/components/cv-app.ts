@@ -9,7 +9,8 @@ import ChevronDown16Regular from '@fluentui/svg-icons/icons/chevron_down_16_regu
 import './cv-remote-card';
 import { bridge } from '../../core/bridge';
 import { Msg } from '../../core/bridge-messages';
-import { fetchSubagent, fetchCompactSummary } from '../../core/lazy';
+import { fetchSubagent, fetchSubagentList, fetchCompactSummary } from '../../core/lazy';
+import { logger } from '../../core/logger';
 import { refreshCompactPoint } from '../../core/compact-point';
 import { Transcript } from '../../core/transcript';
 import { clearMarkdownCache } from '../../core/markdown';
@@ -262,6 +263,25 @@ export class CvApp extends LitElement {
                 this._openedWhileLive.clear();
             }
             this._isBusy = v;
+        });
+        this._subs.on('currentSessionId', (sessionId) => {
+            if (!sessionId) {
+                appState.pastSubagents = [];
+                return;
+            }
+            fetchSubagentList(sessionId)
+                .then((r) => {
+                    // A reply for a session the user has since left is stale.
+                    if (r.sessionId === appState.currentSessionId) {
+                        appState.pastSubagents = r.agents;
+                    }
+                })
+                .catch((e) => {
+                    logger.warn('[agents] list_subagents failed', e);
+                    if (sessionId === appState.currentSessionId) {
+                        appState.pastSubagents = [];
+                    }
+                });
         });
         this._subs.on('queuedUuids', (v) => (this._queuedUuids = new Set(v)));
         this._subs.on('status', (v) => (this._status = v));
@@ -639,6 +659,7 @@ export class CvApp extends LitElement {
                 // Anything pending was sent to the session that just went.
                 this.querySelector('cv-prompt')?.forgetPending();
                 appState.currentSessionId = null;
+                appState.pastSubagents = [];
                 appState.oldestLoadedOffset = -1;
                 appState.hasMoreHistory = false;
                 appState.loadingOlder = false;

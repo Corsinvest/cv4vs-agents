@@ -10,6 +10,7 @@ import { Msg } from './bridge-messages';
 import {
     GetImageReq,
     GetSubagentReq,
+    ListSubagentsReq,
     GetContextUsageReq,
     GetStatsReq,
     PluginListReq,
@@ -19,6 +20,7 @@ import {
 import type {
     GetImageResponse,
     GetSubagentResponse,
+    ListSubagentsResponse,
     OpenDocumentNotification,
     OpenAttachmentNotification,
     GetContextUsageResponse,
@@ -64,6 +66,12 @@ export function fetchSubagent(
     opts?: { preview?: boolean },
 ): Promise<GetSubagentResponse> {
     return bridge.sendRequest(GetSubagentReq, { agentId, preview: opts?.preview ?? false });
+}
+
+/** Request the session's past sub-agents (read from disk by the host). Omitting the id asks
+ *  about the host's current session. Rejects on timeout / error-response. */
+export function fetchSubagentList(sessionId?: string): Promise<ListSubagentsResponse> {
+    return bridge.sendRequest(ListSubagentsReq, { sessionId });
 }
 
 /** Request a compaction summary on first expand (header arrives live/history; the summary

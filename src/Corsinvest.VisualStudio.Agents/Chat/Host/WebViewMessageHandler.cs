@@ -102,6 +102,10 @@ internal sealed partial class WebViewMessageHandler(WebViewBridge bridge,
                 HandleGetSubagent(data, id);
                 break;
 
+            case BridgeMessages.FromWebView.Chat.ListSubagents:
+                HandleListSubagents(data, id);
+                break;
+
             case BridgeMessages.FromWebView.Chat.GetImage:
                 HandleGetImage(data, id);
                 break;
