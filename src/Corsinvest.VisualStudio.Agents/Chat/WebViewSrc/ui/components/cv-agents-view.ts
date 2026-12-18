@@ -60,45 +60,22 @@ export interface KnownAgent {
     toolUseId?: string;
 }
 
-const WIDTH_KEY = 'cv.agentsPanel.width';
-const MIN_WIDTH = 240;
-const MAX_FRACTION = 0.7;
-const DEFAULT_WIDTH = 360;
-/** Below this the conversation is too narrow to share the row, so the drawer covers it. */
-const MIN_CHAT_WIDTH = 360;
-
-/** One entry per tab: a second panel (/btw) is a second entry and a second case in _renderTab. */
-const TABS = [{ id: 'cv-agents-tab-agents', label: 'Agents' }] as const;
-type TabId = (typeof TABS)[number]['id'];
-
-interface DrawerElement extends HTMLElement {
-    show(): void;
-    hide(): void;
-}
-
-const clampWidth = (w: number): number =>
-    Math.round(Math.max(MIN_WIDTH, Math.min(w, window.innerWidth * MAX_FRACTION)));
-
-const readWidth = (): number => {
-    const saved = Number(localStorage.getItem(WIDTH_KEY));
-    return clampWidth(saved > 0 ? saved : DEFAULT_WIDTH);
-};
-
 type GroupKind = 'running' | 'background' | 'done';
 
 const cleanDesc = (d: string): string => stripStatusVerb(d) || 'sub-agent';
 
 /**
- * Right-side drawer of the chat: the session's sub-agents, running and finished, and the detail
- * of one. Light DOM like cv-app, so the shared .cv-icon-btn / .cv-icon rules in base.css reach the
- * per-row buttons; its own rules are in agents-panel.css.
+ * The Agents tab of the side drawer: the session's sub-agents, running and finished, and the
+ * detail of one. Light DOM like cv-app, so the shared .cv-icon-btn / .cv-icon rules in base.css
+ * reach the per-row buttons; its own rules are in agents-panel.css.
  */
-@customElement('cv-agents-panel')
-export class CvAgentsPanel extends LitElement {
+@customElement('cv-agents-view')
+export class CvAgentsView extends LitElement {
     /** buildAgentRows' tree. */
     @property({ attribute: false }) rows: readonly AgentRow[] = [];
     /** shellTaskRows' list: the shell commands running in the background. */
     @property({ attribute: false }) shellTasks: readonly ShellTaskRow[] = [];
+    /** The drawer's own state: closing it takes the view back to the list. */
     @property({ type: Boolean }) open = false;
     @property({ attribute: false }) view: AgentsPanelView = { kind: 'list' };
     @property({ attribute: false }) detail: AgentDetail | null = null;
@@ -113,14 +90,6 @@ export class CvAgentsPanel extends LitElement {
      *  while that row is not loaded or reported none. */
     @property({ attribute: false }) totalsOf: (toolUseId: string) => AgentRunTotalsDto | null =
         () => null;
-    @state() private _tab: TabId = 'cv-agents-tab-agents';
-    @state() private _width = readWidth();
-    /** Reflected for agents-panel.css: the drawer leaves the flow and covers the chat. */
-    @property({ type: Boolean, reflect: true }) overlay = false;
-
-    @query('fluent-drawer') private _drawer!: DrawerElement | null;
-
-    private _shown = false;
     private _known = new Map<string, KnownAgent>();
     /** Branches the user opened or closed, by row key: their choice over the running default.
      *  Per session, never persisted. */
@@ -136,17 +105,6 @@ export class CvAgentsPanel extends LitElement {
     @query('.cv-agents-body') private _body!: HTMLElement | null;
     private _lastRefs = '';
     private readonly _subs = new StateSubscriptions(this);
-    private _resizeObs: ResizeObserver | null = null;
-    private _dragStartX = 0;
-    private _dragStartWidth = 0;
-    /** The last input was a key: only then may the resizer hold focus. */
-    private _keyboardNav = false;
-    private _onAnyKey = (): void => {
-        this._keyboardNav = true;
-    };
-    private _onAnyPointer = (): void => {
-        this._keyboardNav = false;
-    };
 
     constructor() {
         super();
@@ -161,34 +119,6 @@ export class CvAgentsPanel extends LitElement {
     override createRenderRoot() {
         return this;
     }
-
-    override connectedCallback(): void {
-        super.connectedCallback();
-        const container = this.parentElement;
-        if (container) {
-            this._resizeObs = new ResizeObserver(() => this._updateOverlay());
-            this._resizeObs.observe(container);
-        }
-        window.addEventListener('keydown', this._onAnyKey, true);
-        window.addEventListener('pointerdown', this._onAnyPointer, true);
-    }
-
-    override disconnectedCallback(): void {
-        super.disconnectedCallback();
-        this._resizeObs?.disconnect();
-        this._resizeObs = null;
-        window.removeEventListener('keydown', this._onAnyKey, true);
-        window.removeEventListener('pointerdown', this._onAnyPointer, true);
-    }
-
-    /** The resizer is the drawer's first focusable element, so focus the user did not move there
-     *  (the dialog's own focusing, a focused button going away) can land on it, and a script
-     *  focus after a key counts as :focus-visible: a lit bar after a click. Only Tab keeps it. */
-    private _onResizerFocus = (e: FocusEvent): void => {
-        if (!this._keyboardNav) {
-            (e.currentTarget as HTMLElement).blur();
-        }
-    };
 
     /** Opens the detail of one agent by its row key, on top of whatever detail is showing. Keyed
      *  by row, not agentId: a running agent may not have its agentId yet. `known` comes with an
@@ -407,17 +337,6 @@ export class CvAgentsPanel extends LitElement {
             // After the rows inside have rendered their own new content too.
             requestAnimationFrame(() => (body.scrollTop = body.scrollHeight));
         }
-        if (changed.has('open') && this.open !== this._shown) {
-            this._shown = this.open;
-            if (this.open) {
-                this._drawer?.show();
-            } else {
-                this._drawer?.hide();
-            }
-        }
-        if (changed.has('open') || changed.has('_width')) {
-            this._updateOverlay();
-        }
     }
 
     /** Tells cv-app which agents the detail shows, so it loads their files and keeps their steps
@@ -447,80 +366,6 @@ export class CvAgentsPanel extends LitElement {
             }),
         );
     }
-
-    private _updateOverlay(): void {
-        const container = this.parentElement;
-        if (!container) {
-            return;
-        }
-        const overlay = this.open && container.clientWidth - this._width < MIN_CHAT_WIDTH;
-        if (overlay !== this.overlay) {
-            this.overlay = overlay;
-        }
-    }
-
-    private _close = (): void => {
-        this.dispatchEvent(
-            new CustomEvent('agents-panel-close', { bubbles: true, composed: true }),
-        );
-    };
-
-    /** The drawer can close itself (its dialog's cancel): tell the owner, which holds `open`. */
-    private _onDrawerToggle = (e: Event): void => {
-        const detail = (e as CustomEvent<{ newState?: string } | undefined>).detail;
-        if (e.target === this._drawer && detail?.newState === 'closed' && this.open) {
-            this._shown = false;
-            this._close();
-        }
-    };
-
-    // Resize from the left edge: the drawer sits at the right, so dragging left widens it.
-    private _onResizeDown = (e: PointerEvent): void => {
-        if (e.button !== 0) {
-            return;
-        }
-        e.preventDefault();
-        const handle = e.currentTarget as HTMLElement;
-        handle.setPointerCapture(e.pointerId);
-        handle.classList.add('dragging');
-        this._dragStartX = e.clientX;
-        this._dragStartWidth = this._width;
-        handle.addEventListener('pointermove', this._onResizeMove);
-        handle.addEventListener('pointerup', this._onResizeUp);
-        handle.addEventListener('pointercancel', this._onResizeUp);
-    };
-
-    private _onResizeMove = (e: PointerEvent): void => {
-        this._width = clampWidth(this._dragStartWidth + this._dragStartX - e.clientX);
-    };
-
-    private _onResizeUp = (e: PointerEvent): void => {
-        const handle = e.currentTarget as HTMLElement;
-        handle.releasePointerCapture(e.pointerId);
-        handle.classList.remove('dragging');
-        handle.removeEventListener('pointermove', this._onResizeMove);
-        handle.removeEventListener('pointerup', this._onResizeUp);
-        handle.removeEventListener('pointercancel', this._onResizeUp);
-        localStorage.setItem(WIDTH_KEY, String(this._width));
-    };
-
-    private _onResizeKey = (e: KeyboardEvent): void => {
-        const step = e.key === 'ArrowLeft' ? 16 : e.key === 'ArrowRight' ? -16 : 0;
-        if (step === 0) {
-            return;
-        }
-        e.preventDefault();
-        this._width = clampWidth(this._width + step);
-        localStorage.setItem(WIDTH_KEY, String(this._width));
-    };
-
-    private _onTabChange = (e: Event): void => {
-        const id = (e.target as HTMLElement & { activetab?: HTMLElement }).activetab?.id;
-        const tab = TABS.find((t) => t.id === id);
-        if (tab) {
-            this._tab = tab.id;
-        }
-    };
 
     private _stop(taskId: string): void {
         bridge.sendNotification<SubagentCancelNotification>(Msg.fromWebView.chat.subagentCancel, {
@@ -997,55 +842,21 @@ export class CvAgentsPanel extends LitElement {
         }
     };
 
-    private _renderTab() {
-        switch (this._tab) {
-            case 'cv-agents-tab-agents':
-                return this.view.kind === 'detail'
+    override render() {
+        return html`<div class="cv-agents-body">
+            ${
+                this.view.kind === 'detail'
                     ? this._renderDetail(this.view.stack)
                     : this.view.kind === 'session'
                       ? this._renderSession()
-                      : this._renderList();
-        }
-    }
-
-    override render() {
-        return html`<fluent-drawer
-            type="inline"
-            position="end"
-            aria-label="Agents"
-            style=${`--drawer-width:${this._width}px`}
-            @toggle=${this._onDrawerToggle}
-        >
-            <div class="cv-agents-shell">
-                <div
-                    class="cv-agents-resizer"
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Resize the agents panel"
-                    tabindex="0"
-                    @pointerdown=${this._onResizeDown}
-                    @keydown=${this._onResizeKey}
-                    @focus=${this._onResizerFocus}
-                ></div>
-                <div class="cv-agents-head">
-                    <fluent-tablist
-                        class="cv-agents-tabs"
-                        size="small"
-                        activeid=${this._tab}
-                        @change=${this._onTabChange}
-                    >
-                        ${TABS.map((t) => html`<fluent-tab id=${t.id}>${t.label}</fluent-tab>`)}
-                    </fluent-tablist>
-                    ${this._iconBtn('dismiss', 'Close', this._close)}
-                </div>
-                <div class="cv-agents-body">${this._renderTab()}</div>
-            </div>
-        </fluent-drawer>`;
+                      : this._renderList()
+            }
+        </div>`;
     }
 }
 
 declare global {
     interface HTMLElementTagNameMap {
-        'cv-agents-panel': CvAgentsPanel;
+        'cv-agents-view': CvAgentsView;
     }
 }

@@ -3,16 +3,17 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-/* The agents drawer (cv-agents-panel, light DOM). The fluent-drawer inside gets only its width,
- * through its own --drawer-width; everything drawn here is on our own elements. */
-cv-agents-panel {
+/* The side drawer (cv-side-drawer, light DOM) and its Agents tab (cv-agents-view). The
+ * fluent-drawer inside gets only its width, through its own --drawer-width; everything drawn here
+ * is on our own elements. */
+cv-side-drawer {
     display: block;
     flex: none;
     height: 100%;
     min-width: 0;
 }
 /* A chat too narrow to share the row: the drawer covers it from the right edge instead. */
-cv-agents-panel[overlay] {
+cv-side-drawer[overlay] {
     position: absolute;
     top: 0;
     right: 0;
@@ -21,7 +22,7 @@ cv-agents-panel[overlay] {
     box-shadow: var(--shadow16);
 }
 
-.cv-agents-shell {
+.cv-drawer-shell {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -30,7 +31,7 @@ cv-agents-panel[overlay] {
     border-inline-start: 1px solid var(--colorNeutralStroke2);
 }
 /* Wider than the line it sits on, so it can be grabbed without pixel hunting. */
-.cv-agents-resizer {
+.cv-drawer-resizer {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -42,22 +43,48 @@ cv-agents-panel[overlay] {
     outline: none;
 }
 /* Lit while pointed at, dragged or reached by Tab; never left lit by a click elsewhere. */
-.cv-agents-resizer:hover,
-.cv-agents-resizer.dragging,
-.cv-agents-resizer:focus-visible {
+.cv-drawer-resizer:hover,
+.cv-drawer-resizer.dragging,
+.cv-drawer-resizer:focus-visible {
     background: var(--colorBrandStroke1);
 }
 
-.cv-agents-head {
+.cv-drawer-head {
     display: flex;
     align-items: center;
     gap: 4px;
     padding: 4px 6px 0 8px;
     border-bottom: 1px solid var(--colorNeutralStroke2);
 }
-.cv-agents-tabs {
+.cv-drawer-tabs {
     flex: 1;
     min-width: 0;
+}
+/* A tab with something the user has not seen yet. */
+.cv-drawer-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-inline-start: 6px;
+    vertical-align: middle;
+    border-radius: 50%;
+    background: var(--colorBrandForeground1);
+}
+/* Each tab's content stays rendered; only the active one is shown. */
+.cv-drawer-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+.cv-drawer-pane[hidden] {
+    display: none;
+}
+cv-agents-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
 }
 
 .cv-agents-body {

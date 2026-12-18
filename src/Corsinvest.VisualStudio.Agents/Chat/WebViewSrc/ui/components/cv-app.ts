@@ -45,8 +45,10 @@ import {
     type EntryContext,
     type StepsContext,
 } from './cv-transcript';
-import './cv-agents-panel';
-import type { AgentDetail, CvAgentsPanel } from './cv-agents-panel';
+import './cv-agents-view';
+import './cv-side-drawer';
+import type { AgentDetail, CvAgentsView } from './cv-agents-view';
+import type { CvSideDrawer } from './cv-side-drawer';
 import type { AgentOpenDetail } from './cv-tool-row';
 import {
     buildAgentRows,
@@ -199,7 +201,8 @@ export class CvApp extends LitElement {
     @state() private _unseen = false;
     private _jumpRaf = 0;
     @query('#system-notices') private _systemNotices!: CvNoticeStack | null;
-    @query('cv-agents-panel') private _agentsPanel!: CvAgentsPanel | null;
+    @query('cv-agents-view') private _agentsPanel!: CvAgentsView | null;
+    @query('cv-side-drawer') private _sideDrawer!: CvSideDrawer | null;
     /** The agents drawer. Per pane and never persisted: a reopened chat starts with it closed. */
     @state() private _agentsOpen = false;
     @state() private _sessionTitle: string | null = null;
@@ -385,7 +388,7 @@ export class CvApp extends LitElement {
         this.addEventListener('open-rewind', this._onOpenRewind);
         // The composer's agents pill, and the drawer's own close button.
         this.addEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
-        this.addEventListener('agents-panel-close', this._onAgentsPanelClose);
+        this.addEventListener('drawer-close', this._onAgentsPanelClose);
 
         // Session/system notices: this stack keeps the `top` ones (a per-turn notice is picked up by
         // cv-prompt's own stack listening on the same channel).
@@ -1236,7 +1239,7 @@ export class CvApp extends LitElement {
         this.removeEventListener('pending-remove', this._onPendingRemove as EventListener);
         this.removeEventListener('show-remote-link', this._onShowRemoteLink);
         this.removeEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
-        this.removeEventListener('agents-panel-close', this._onAgentsPanelClose);
+        this.removeEventListener('drawer-close', this._onAgentsPanelClose);
         for (const off of this._offs) {
             off();
         }
@@ -2133,7 +2136,7 @@ export class CvApp extends LitElement {
                 : null;
         const el = lookup();
         // Over the chat, the drawer would hide both the row and the notice.
-        if (this._agentsOpen && this._agentsPanel?.overlay) {
+        if (this._agentsOpen && this._sideDrawer?.overlay) {
             this._agentsOpen = false;
             await this.updateComplete;
             if (stale()) {
@@ -2978,18 +2981,28 @@ export class CvApp extends LitElement {
                 </div>
             </div>
 
-            <cv-agents-panel
-                .rows=${this._agentRows}
-                .shellTasks=${this._shellTasks}
-                .detail=${this._agentDetail}
-                .pendingToolUseId=${this._pendingToolUseId}
-                .sessionTitle=${this._sessionTitle}
-                .outcomeOf=${this._agentOutcomeOf}
-                .totalsOf=${this._agentTotalsOf}
+            <cv-side-drawer
                 ?open=${this._agentsOpen}
+                .tabs=${[
+                    {
+                        id: 'agents',
+                        label: 'Agents',
+                        content: html`<cv-agents-view
+                            .rows=${this._agentRows}
+                            .shellTasks=${this._shellTasks}
+                            .detail=${this._agentDetail}
+                            .pendingToolUseId=${this._pendingToolUseId}
+                            .sessionTitle=${this._sessionTitle}
+                            .outcomeOf=${this._agentOutcomeOf}
+                            .totalsOf=${this._agentTotalsOf}
+                            ?open=${this._agentsOpen}
+                            @agents-detail-change=${this._onAgentsDetailChange}
+                        ></cv-agents-view>`,
+                    },
+                ]}
+                active="agents"
                 @toggle=${this._onAgentsDrawerToggle}
-                @agents-detail-change=${this._onAgentsDetailChange}
-            ></cv-agents-panel>
+            ></cv-side-drawer>
         `;
     }
 }
