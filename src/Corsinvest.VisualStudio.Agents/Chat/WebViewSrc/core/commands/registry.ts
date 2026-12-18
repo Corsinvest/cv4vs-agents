@@ -18,6 +18,7 @@ import {
     OpenCliTerminalCommand,
     HelpDocsCommand,
     ReportProblemCommand,
+    SideQuestionCommand,
 } from './builtin-commands';
 import { UsageCommand } from './usage';
 import { ContextCommand } from './context';
@@ -47,6 +48,7 @@ export const STATIC_COMMANDS: readonly ChatCommand[] = [
     new NewConversationCommand(),
     new ResumeConversationCommand(),
     new RewindCommand(),
+    new SideQuestionCommand(),
     new RemoteControlCommand(),
     new SwitchModelCommand(),
     new SwitchPermissionModeCommand(),

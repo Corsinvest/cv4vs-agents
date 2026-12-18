@@ -9,6 +9,7 @@ import { iconStyles } from '../styles/shared';
 import Send16Filled from '@fluentui/svg-icons/icons/send_16_filled.svg';
 import Stop16Filled from '@fluentui/svg-icons/icons/stop_16_filled.svg';
 import { iconUrl } from '../../core/icon-url';
+import { parseBtw } from '../../core/side-question';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
 import { draftActivityDue } from '../../core/prompt-suggestion';
@@ -1284,6 +1285,19 @@ export class CvPrompt extends LitElement implements CommandHost {
         if (!text && this._attachments.length === 0) {
             return;
         }
+        // /btw is the host's, never the CLI's: in stream-json the CLI only answers that it "isn't
+        // available in this environment". Not queued behind a running turn either: answering
+        // during one is the point. Attachments stay in the composer; a side question has none.
+        const btw = parseBtw(text);
+        if (btw) {
+            this.openSideQuestion(btw.question);
+            if (this._promptHistory[this._promptHistory.length - 1] !== text) {
+                this._promptHistory.push(text);
+            }
+            this._resetHistoryNav();
+            this.clear();
+            return;
+        }
         this._suggestion = null;
         // The next draft's first key is news to the CLI again.
         this._draftSentAt = null;
@@ -1685,6 +1699,16 @@ export class CvPrompt extends LitElement implements CommandHost {
      *  shows is built from the transcript, which lives up there. */
     openRewind(): void {
         this.dispatchEvent(new CustomEvent('open-rewind', { bubbles: true, composed: true }));
+    }
+
+    openSideQuestion(question?: string): void {
+        this.dispatchEvent(
+            new CustomEvent<{ question?: string }>('open-side-question', {
+                detail: { question },
+                bubbles: true,
+                composed: true,
+            }),
+        );
     }
 
     /** Open a fresh chat pane (host runs PaneLauncher.OpenNew(Chat)). */

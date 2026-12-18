@@ -52,6 +52,9 @@ export interface CommandHost {
     /** Open the rewind dialog. Routed through the host because the list it shows is built from the
      *  transcript, which belongs to cv-app: a command cannot read it from here. */
     openRewind(): void;
+    /** Open the Side question tab of the drawer, asking `question` at once when given. Routed
+     *  through the host: the side question's state and the drawer belong to cv-app. */
+    openSideQuestion(question?: string): void;
     /** Open a fresh chat pane (same as the toolbar "+" for Chat). */
     openChatPane(): void;
     openPluginManager(): void;

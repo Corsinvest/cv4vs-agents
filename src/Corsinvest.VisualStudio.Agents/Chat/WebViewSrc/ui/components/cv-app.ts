@@ -401,6 +401,7 @@ export class CvApp extends LitElement {
         this.addEventListener('show-remote-link', this._onShowRemoteLink);
         // The /rewind command, which needs the transcript this component owns.
         this.addEventListener('open-rewind', this._onOpenRewind);
+        this.addEventListener('open-side-question', this._onOpenSideQuestion);
         // The composer's agents pill, and the drawer's own close button.
         this.addEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
         this.addEventListener('drawer-close', this._onAgentsPanelClose);
@@ -2110,6 +2111,10 @@ export class CvApp extends LitElement {
             unread: !seen,
         });
     }
+
+    private _onOpenSideQuestion = (e: Event): void => {
+        this.openSideQuestion((e as CustomEvent<{ question?: string }>).detail?.question);
+    };
 
     private _onSideSend = (e: CustomEvent<{ question: string }>): void => {
         this._setSide({ draft: '' });
