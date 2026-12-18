@@ -78,14 +78,15 @@ export class CvPermissionSelector extends LitElement {
         const danger = this._current === PERMISSION_MODE.bypassPermissions ? 'danger' : '';
         // data-tip names the control, not the mode: three of the five modes are shown in full on
         // the button already (Manual, Plan, Auto), so echoing the label would be the same word
-        // twice. What a mode allows, and the Shift+Tab hint, are in cv-permission-list: a click
-        // answers that better than a tooltip repeating it.
+        // twice. What a mode allows is in cv-permission-list: a click answers that better than a
+        // tooltip repeating it. The key is named here, as Send names its own: nothing on the
+        // button says Shift+Tab cycles the modes.
         return html`
             <fluent-button
                 id="perm-trigger"
                 class="trigger"
                 aria-label="Permission mode"
-                data-tip="Permission mode"
+                data-tip="Permission mode: Shift+Tab to cycle"
                 appearance="subtle"
                 size="small"
                 @click=${this._onClick}

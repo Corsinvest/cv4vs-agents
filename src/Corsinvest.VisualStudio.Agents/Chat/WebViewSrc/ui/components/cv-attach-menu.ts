@@ -93,15 +93,13 @@ export class CvAttachMenu extends LitElement {
                     class="trigger"
                     aria-label="Add"
                     data-tip="Add"
-                    data-tip-place="after"
                     appearance="subtle"
                     shape="rounded"
                     size="small"
                     icon-only
                 >
-                    <!-- data-tip-place=after, like the mic and the file chip along this row: the
-                         button is at the left end of the toolbar. One word: the list under the
-                         button already says what is on offer, so the tooltip only names it. -->
+                    <!-- One word: the list under the button already says what is on offer, so the
+                         tooltip only names it. -->
                     <span class="tip-anchor">${unsafeHTML(Add16Regular)}</span>
                 </fluent-button>
                 <fluent-menu-list>

@@ -173,7 +173,6 @@ export class CvIdeContextBadge extends LitElement {
             <fluent-button
                 id="ide-badge"
                 data-tip=${displayPathUi(ctx.filePath) + lineInfo}
-                data-tip-place="after"
                 .tipContent=${() => html`
                     <span class="tip-name">${displayPathUi(ctx.filePath)}${lineInfo}</span>
                     <span class="tip-desc"
