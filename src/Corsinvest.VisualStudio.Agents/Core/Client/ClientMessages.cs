@@ -39,6 +39,8 @@ internal static class ClientMessages
     public static class SystemSubtype
     {
         public const string Init = "init";
+        // "started" for a control request that takes a while (side_question): no payload we use.
+        public const string ControlRequestProgress = "control_request_progress";
         public const string CompactBoundary = "compact_boundary";
         // Transient work status: {status:"compacting"} at start, {status:null} at end. Drives the
         // spinner's "Compacting…" label. Other status values are possible; only compacting is used.
@@ -83,6 +85,9 @@ internal static class ClientMessages
         public const string SetMaxThinkingTokens = "set_max_thinking_tokens";
         public const string Interrupt = "interrupt";
         public const string GetUsage = "get_usage";
+        // A one-shot question answered by a forked agent over the session's context: no tools,
+        // one turn, nothing written to the session. Runs beside a turn without stopping it.
+        public const string SideQuestion = "side_question";
         public const string GetContextUsage = "get_context_usage";
         public const string RewindFiles = "rewind_files";
         public const string CancelAsyncMessage = "cancel_async_message";

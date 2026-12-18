@@ -371,6 +371,17 @@ public class PromptSuggestionNotification
     public string Suggestion { get; set; }
 }
 
+/// <summary>The answer to ask_side_question. Response is null when the model gave no text;
+/// Error is set instead of an answer when the CLI refused, timed out or was not running.</summary>
+public class SideQuestionResponse
+{
+    public string Response { get; set; }
+    public bool Synthetic { get; set; }
+    /// <summary>The model refused and another one answered: the CLI's notice saying so.</summary>
+    public string FallbackNotice { get; set; }
+    public string Error { get; set; }
+}
+
 /// <summary>The answer to cancel_cli_prompt. Cancelled is false when the CLI had already read
 /// the prompt: it is then part of the conversation and stays on screen.</summary>
 public class CancelPromptResponse

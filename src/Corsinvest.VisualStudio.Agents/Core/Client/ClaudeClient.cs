@@ -694,6 +694,27 @@ internal sealed partial class ClaudeClient : IClaudeClient
         }
     }
 
+    /// <summary>The CLI answers in seconds; five minutes is VS Code's own limit for a question
+    /// that is still waiting on the model.</summary>
+    private static readonly TimeSpan SideQuestionTimeout = TimeSpan.FromMinutes(5);
+
+    public async Task<Contracts.SideQuestionResponse> AskSideQuestionAsync(string question, Contracts.SideQuestionHistoryItem[] history)
+    {
+        try
+        {
+            object args = history is { Length: > 0 }
+                ? new { question, history = history.Select(h => new { question = h.Question, response = h.Response }).ToArray() }
+                : new { question };
+            var resp = await SendControlRequestAsync(ClientMessages.ControlSubtype.SideQuestion, args, SideQuestionTimeout);
+            return SideQuestionResult.FromControlResponse(resp);
+        }
+        catch (Exception ex)
+        {
+            _log.Warn($"[client] side_question failed: {ex.Message}");
+            return new Contracts.SideQuestionResponse { Error = ex.Message };
+        }
+    }
+
     /// <summary>Fetches the current session's context-window breakdown (get_context_usage).
     /// Returned raw; the handler maps it into the typed ContextUsage DTOs. Null on error.</summary>
     public async Task<JObject> GetContextUsageAsync()

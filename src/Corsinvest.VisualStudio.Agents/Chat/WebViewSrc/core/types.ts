@@ -116,6 +116,9 @@ export type { PromptSuggestionNotification } from './generated/PromptSuggestionN
 export type { SetPromptSuggestionsPausedNotification } from './generated/SetPromptSuggestionsPausedNotification';
 export type { CancelPromptRequest } from './generated/CancelPromptRequest';
 export type { CancelPromptResponse } from './generated/CancelPromptResponse';
+export type { SideQuestionHistoryItem } from './generated/SideQuestionHistoryItem';
+export type { SideQuestionRequest } from './generated/SideQuestionRequest';
+export type { SideQuestionResponse } from './generated/SideQuestionResponse';
 export type { NoticeNotification } from './generated/NoticeNotification';
 export type { NoticeVariantDto } from './generated/NoticeVariantDto';
 export type { NoticePositionDto } from './generated/NoticePositionDto';

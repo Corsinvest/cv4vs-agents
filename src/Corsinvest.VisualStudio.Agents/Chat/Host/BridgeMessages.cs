@@ -56,6 +56,9 @@ internal static class BridgeMessages
             /// <summary>Take one prompt back from the CLI's queue. A request: the answer says
             /// whether it was still there.</summary>
             public const string CancelPrompt = "cancel_cli_prompt";
+            /// <summary>A side question (/btw), answered from the session's context without
+            /// interrupting the turn. A request: the answer is side_question_result.</summary>
+            public const string SideQuestion = "ask_side_question";
             public const string SetModel = "set_cli_model";
             public const string SetRemoteControl = "set_remote_control";
             /// <summary>remoteControlAtStartup in this profile's settings.json. A request: the write
@@ -190,6 +193,7 @@ internal static class BridgeMessages
             public const string State = "cli_state";                       // initialize + get_settings, re-sent on respawn
             public const string ModelChanged = "cli_model_changed";
             public const string PromptCancelResult = "cli_prompt_cancel_result";
+            public const string SideQuestionResult = "side_question_result";
             public const string RemoteControlAtStartupResult = "remote_control_at_startup_result";
             public const string RemoteControlAtStartupChanged = "remote_control_at_startup_changed";
             public const string PermissionModeChanged = "cli_permission_mode_changed";

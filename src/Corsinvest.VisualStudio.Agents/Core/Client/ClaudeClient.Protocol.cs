@@ -353,6 +353,10 @@ internal sealed partial class ClaudeClient
                 HandleInit(obj);
                 return;
 
+            case ClientMessages.SystemSubtype.ControlRequestProgress:
+                _log.Trace(() => $"[client] control_request_progress {obj.Val("request_id")} {obj.Val("status")}");
+                return;
+
             // The model refused on safety grounds and the CLI switched to another one, and the
             // swap is persistent for the session, not a one-turn detour (sdk.d.ts:3989). `Model`
             // follows the CLI everywhere else (it only advances once `set_model` is acked, and

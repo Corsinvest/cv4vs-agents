@@ -69,6 +69,9 @@ public interface IClaudeClient : IDisposable
     /// <summary>Drop one prompt from the CLI's queue. False when the CLI had already read it.</summary>
     Task<bool> CancelPromptAsync(string uuid);
     Task<JObject> GetUsageAsync();
+    /// <summary>Ask a side question (/btw) without interrupting the turn. Never throws: a
+    /// refusal, a timeout or a missing process comes back as <c>Error</c>.</summary>
+    Task<Contracts.SideQuestionResponse> AskSideQuestionAsync(string question, Contracts.SideQuestionHistoryItem[] history);
     Task<JObject> GetContextUsageAsync();
     /// <summary>Merge keys into the CLI's flag-settings layer (effortLevel,
     /// alwaysThinkingEnabled, fastMode, …). Used by the Model menu controls.</summary>
