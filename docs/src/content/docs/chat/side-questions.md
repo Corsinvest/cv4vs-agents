@@ -18,6 +18,8 @@ answered at once, beside the turn, and leaves the conversation as it was.
   text**. The selection goes into the side question's box as a quote; write your question under it
   and send.
 
+![The Aside tab: two side questions and their answers, with the row of the last one under the pointer](../../../../images/chat/side-question.png)
+
 The question and its answer appear in the **Aside** tab of the panel on the right of the
 chat, next to the [Agents](/cv4vs-agents/chat/sub-agents/) tab. The box at the bottom of the tab
 asks the next one. Enter sends, or Ctrl+Enter when the composer is set to send with Ctrl+Enter.
@@ -29,6 +31,8 @@ The answer comes from the conversation so far: everything up to the last turn th
 the side questions you asked before in the tab. Claude has **no tools** here: it cannot read a file,
 run a command or search. If the answer is not in the conversation, it says so; ask in the main
 conversation instead.
+
+![A side question waiting for its answer, with the send button turned into Stop](../../../../images/chat/side-question-stop.png)
 
 While a question waits, the send button turns into **Stop** (or press `Esc` in the box): Claude
 stops answering and the question stays in the tab, marked cancelled. A new question asked while the

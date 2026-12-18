@@ -965,6 +965,69 @@
       ]
     },
     {
+      "id": "side-question",
+      "kind": "chat",
+      "file": "chat/side-question.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "eval": "const app=document.querySelector('cv-app');app.openSideQuestion();const t=Date.now();app._setSide({shown:true,unread:false,pending:null,thread:[{id:'doc-1',question:'Which file holds the backoff delays?',kind:'answer',response:'`RetryPolicy.cs`: the delays are the `Backoff` array at the top of the class, and `NextDelay` picks one by attempt number.',askedAt:t-185000,at:t-181800},{id:'doc-2',question:'And who calls it?',kind:'answer',response:'Two places, both through `RetryPolicy.ExecuteAsync`:\\n\\n- `FeedPoller.cs`, on every poll\\n- `Uploader.cs`, for each chunk it sends',askedAt:t-60000,at:t-55600}]})"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "hover": "cv-side-question .cv-response >> nth=-1"
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "clip": [
+        "cv-side-drawer"
+      ],
+      "padding": 0,
+      "after": [
+        {
+          "eval": "document.querySelector('cv-app')._setSide({thread:[],pending:null,unread:false,shown:false})"
+        },
+        {
+          "click": "cv-side-drawer button[aria-label='Close']"
+        }
+      ]
+    },
+    {
+      "id": "side-question-stop",
+      "kind": "chat",
+      "file": "chat/side-question-stop.png",
+      "session": "Fix retry",
+      "steps": [
+        {
+          "eval": "const app=document.querySelector('cv-app');app.openSideQuestion();app._setSide({shown:true,unread:false,thread:[{id:'doc-1',question:'Which file holds the backoff delays?',kind:'answer',response:'`RetryPolicy.cs`: the delays are the `Backoff` array at the top of the class.',askedAt:Date.now()-90000,at:Date.now()-86800}],pending:{id:'doc-p',question:'Does the test cover the last attempt?',askedAt:Date.now()-3000}})"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "eval": "document.activeElement?.blur()"
+        }
+      ],
+      "height": 420,
+      "clip": [
+        "cv-side-question cv-message >> nth=-1",
+        "cv-side-question .cv-side-composer"
+      ],
+      "padding": 8,
+      "after": [
+        {
+          "eval": "document.querySelector('cv-app')._setSide({thread:[],pending:null,unread:false,shown:false})"
+        },
+        {
+          "click": "cv-side-drawer button[aria-label='Close']"
+        }
+      ]
+    },
+    {
       "id": "notice-rate-limit",
       "kind": "chat",
       "file": "chat/notice-rate-limit.png",
