@@ -21,6 +21,7 @@ answered at once, beside the turn, and leaves the conversation as it was.
 The question and its answer appear in the **Aside** tab of the panel on the right of the
 chat, next to the [Agents](/cv4vs-agents/chat/sub-agents/) tab. The box at the bottom of the tab
 asks the next one. Enter sends, or Ctrl+Enter when the composer is set to send with Ctrl+Enter.
+Up and down arrows in the box recall the questions you asked before, as in the composer.
 
 ## What Claude knows when it answers
 
@@ -42,7 +43,8 @@ Side questions are **not part of the conversation**: they never show in the chat
 written to the session file, so Claude does not see them in later turns either.
 
 The tab keeps them while the panel is closed. An answer that arrives with the tab out of sight puts
-a dot on the tab and on the composer's Agents pill. The bin in the tab's header clears them;
+a dot on the tab and on the composer's pill, which reads **Aside** when there are side questions
+and no agents. The bin in the tab's header clears them;
 starting a new conversation or switching to another session clears them too.
 
 Each answer is a request to the model like any other, and counts toward your usage.

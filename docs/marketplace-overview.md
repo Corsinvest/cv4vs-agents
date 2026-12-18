@@ -137,7 +137,8 @@ from going to sleep**: the screen still turns off on its own timer, and everythi
 normal the moment the reply ends. Messages written while Claude is still working **reach it
 while it works**: they are read when the step in progress ends, and can be taken back until then.
 A quick question that should not touch the work goes in as **`/btw`**: answered at once, beside the
-turn, and kept out of the conversation.
+turn, in the **Aside** tab next to the agents, and kept out of the conversation
+([Side questions](https://corsinvest.github.io/cv4vs-agents/chat/side-questions/)).
 
 [What the conversation shows, and how much](https://corsinvest.github.io/cv4vs-agents/chat/conversation/) in the documentation.
 

@@ -115,6 +115,10 @@ Each line links to the page that explains it.
   context gauge tracks the prompt cache and warns before it expires.
 - **[Keep writing while it answers](https://corsinvest.github.io/cv4vs-agents/chat/queued-messages/)**: the next message is read
   when the step in progress ends, in the same turn; take it back while it waits.
+- **[Ask aside with `/btw`](https://corsinvest.github.io/cv4vs-agents/chat/side-questions/)**: a quick question answered at once,
+  beside the running turn, in the Aside tab; it never enters the conversation.
+- **[Sub-agents in their own panel](https://corsinvest.github.io/cv4vs-agents/chat/sub-agents/)**: what each one is doing, for how
+  long, with its steps and a Stop button, instead of a spinner.
 - **[The same sessions as VS Code and the terminal](https://corsinvest.github.io/cv4vs-agents/chat/sessions/)**: it reads and writes the
   CLI's own session store, no separate database.
 - **[Remote Control](https://corsinvest.github.io/cv4vs-agents/claude/remote-control/)**: hand a running session to `claude.ai/code` or
