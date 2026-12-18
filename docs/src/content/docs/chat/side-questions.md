@@ -1,0 +1,44 @@
+---
+title: "Side questions (/btw)"
+description: "Ask a quick question about the conversation while Claude keeps working, without interrupting the turn or adding to the session."
+---
+
+A long turn is running and you want to know something small: the name of the file it mentioned
+earlier, what a word in its last answer means, which option it picked. Sending that as a message
+would put it in the queue behind the work, or stop the work to answer it. A **side question** is
+answered at once, beside the turn, and leaves the conversation as it was.
+
+## Asking one
+
+- Type **`/btw`** followed by the question in the composer and send it. It works while a turn is
+  running: that is what it is for.
+- Type **`/btw`** alone, or pick **Side question…** from the `/` menu, to open the tab with an empty
+  box.
+- Select text in one of Claude's answers, right-click, and choose **Ask side question about reply
+  text**. The selection goes into the side question's box as a quote; write your question under it
+  and send.
+
+The question and its answer appear in the **Side question** tab of the panel on the right of the
+chat, next to the [Agents](/cv4vs-agents/chat/sub-agents/) tab. The box at the bottom of the tab
+asks the next one. Enter sends, or Ctrl+Enter when the composer is set to send with Ctrl+Enter.
+
+## What Claude knows when it answers
+
+The answer comes from the conversation so far: everything up to the last turn that finished, and
+the side questions you asked before in the tab. Claude has **no tools** here: it cannot read a file,
+run a command or search. If the answer is not in the conversation, it says so; ask in the main
+conversation instead.
+
+A new question asked while the previous one is still waiting replaces it: the earlier one is marked
+cancelled.
+
+## What stays, and where
+
+Side questions are **not part of the conversation**: they never show in the chat and are not
+written to the session file, so Claude does not see them in later turns either.
+
+The tab keeps them while the panel is closed. An answer that arrives with the tab out of sight puts
+a dot on the tab and on the composer's Agents pill. The bin in the tab's header clears them;
+starting a new conversation or switching to another session clears them too.
+
+Each answer is a request to the model like any other, and counts toward your usage.
