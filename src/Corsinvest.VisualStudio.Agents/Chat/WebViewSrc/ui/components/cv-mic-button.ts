@@ -129,15 +129,11 @@ export class CvMicButton extends LitElement {
         if (!this._hasSpeech) {
             return nothing;
         }
-        // data-tip-place=after, like the file chip and the remote chip further along this row: the
-        // button sits at the left end of the toolbar, so the tooltip opens towards the space there
-        // is, and above would land on the field.
         return html`<fluent-button
             id="btn-mic"
             class=${`trigger${this._recording ? ' is-recording' : ''}`}
             aria-label=${this._recording ? 'Stop recording' : 'Voice recording'}
             data-tip=${this._recording ? 'Stop recording' : 'Voice recording'}
-            data-tip-place="after"
             appearance="subtle"
             shape="rounded"
             size="small"

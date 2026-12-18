@@ -1932,6 +1932,7 @@ export class CvPrompt extends LitElement implements CommandHost {
         return html`
             <div
                 id="box"
+                data-tip-above
                 ?hidden=${this._pendingPermission}
                 class=${this._dragOver ? 'drag-over' : ''}
                 data-permission-mode=${this._permissionMode}

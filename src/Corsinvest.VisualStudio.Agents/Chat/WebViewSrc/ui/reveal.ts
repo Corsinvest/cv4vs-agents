@@ -29,10 +29,10 @@
 // own theme whatever Visual Studio's is, and after a wait long enough that an icon gets clicked to
 // find out what it does. A `fluent-tooltip` per button is themed and prompt, and is a component
 // with a shadow root on every row. An icon-only button named this way needs an `aria-label` too:
-// `title` was also its accessible name. Two refinements: `data-tip-place="after"` opens it beside
-// the target instead of above, for a control whose tooltip would otherwise cover the field being
-// typed in; and a `tipContent` property (a function returning a Lit template) draws more than a
-// string can, with `data-tip` still set so the target is found.
+// `title` was also its accessible name. Two refinements: inside a `data-tip-above` box (the
+// composer) it opens above the box, not above the target, so a toolbar under the field does not
+// cover what is being typed; and a `tipContent` property (a function returning a Lit template)
+// draws more than a string can, with `data-tip` still set so the target is found.
 
 import { nothing, render } from 'lit';
 import './components/cv-copy-btn';
@@ -194,23 +194,26 @@ function tipIsOpen(): boolean {
     return !!tipEl?.matches(':popover-open');
 }
 
+/** The nearest `data-tip-above` ancestor of `el`, stepping out of shadow roots. */
+function tipAboveOf(el: Element): Element | null {
+    for (let n: Node | null = el; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) {
+        if (n instanceof HTMLElement && 'tipAbove' in n.dataset) {
+            return n;
+        }
+    }
+    return null;
+}
+
 /** Above the target, at the pointer when it is over it and centred otherwise (the keyboard's
- *  case); below when there is no room above. Beside it when the target asks, room allowing. */
+ *  case); below when there is no room above. Inside a `data-tip-above` box, above the box. */
 function placeTip(): void {
     if (!tipEl || !tipTarget) {
         return;
     }
     const at = tipTarget.getBoundingClientRect();
     const own = tipEl.getBoundingClientRect();
-    const beside = at.right + TIP_GAP_PX;
-    if (tipTarget.dataset.tipPlace === 'after' && beside + own.width <= innerWidth - TIP_GAP_PX) {
-        const middle = at.top + at.height / 2 - own.height / 2;
-        const top = Math.max(TIP_GAP_PX, Math.min(middle, innerHeight - own.height - TIP_GAP_PX));
-        tipEl.style.top = `${Math.round(top)}px`;
-        tipEl.style.left = `${Math.round(beside)}px`;
-        return;
-    }
-    const above = at.top - own.height - TIP_GAP_PX;
+    const ceiling = tipAboveOf(tipTarget)?.getBoundingClientRect().top ?? at.top;
+    const above = ceiling - own.height - TIP_GAP_PX;
     const top = above >= TIP_GAP_PX ? above : at.bottom + TIP_GAP_PX;
     const over = pointerX >= at.left && pointerX <= at.right;
     const centred = (over ? pointerX : at.left + at.width / 2) - own.width / 2;

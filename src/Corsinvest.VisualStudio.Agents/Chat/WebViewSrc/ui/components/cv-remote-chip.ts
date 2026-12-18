@@ -99,14 +99,12 @@ export class CvRemoteChip extends LitElement {
                     class="trigger"
                     aria-label="Remote control"
                     data-tip="Driven from claude.ai/code"
-                    data-tip-place="after"
                     appearance="subtle"
                     shape="rounded"
                     size="small"
                     icon-only
                 >
-                    <!-- data-tip-place=after, like the file chip beside it: above would land on
-                         the textarea and cover what is being typed. One line: the chip is only on
+                    <!-- One line: the chip is only on
                          while the feature is, so what it is worth saying is what that means, not
                          the name a menu item repeats. -->
                     <span class="tip-anchor">${unsafeHTML(REMOTE_CONTROL_ICON)}</span>
