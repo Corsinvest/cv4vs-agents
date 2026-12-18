@@ -4,6 +4,44 @@ All notable changes to cv4vs Agents will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.18.0] - 2026-12-18
+
+Sub-agents get a drawer of their own beside the chat, and a quick question can be asked aside with
+`/btw` while Claude keeps working. Esc and Stop end the turn without killing background agents, and
+the context gauge takes its auto-compact point from Claude Code.
+
+### Added
+
+- **The agents drawer.** The inline sub-agent chip is replaced by a resizable drawer on the right of
+  the chat, opened from the **Agents** pill in the composer: the session at the root, every agent
+  (running, in the background, finished) with what it is doing, for how long and its tokens, its
+  prompt, steps and report, a **Stop** on each one and **Stop all**. Background shell commands are
+  listed there too. It docks beside the chat when there is room, and overlaps it when there is not.
+  See [Sub-agents](https://corsinvest.github.io/cv4vs-agents/chat/sub-agents/).
+- **Side questions (`/btw`).** A question answered at once from the conversation, beside the turn,
+  without interrupting it and without entering the conversation. It opens in the drawer's **Aside**
+  tab, which shows answers like the chat (copy, read aloud, time, how long it took), recalls the
+  questions asked with the arrow keys, and stops a question still waiting with **Stop** or Esc.
+  **Ask side question about reply text** in the context menu of a selected answer quotes it into the
+  box. See [Side questions](https://corsinvest.github.io/cv4vs-agents/chat/side-questions/).
+- **Quote reply.** Right-click a selection in the chat and **Quote reply** appends it to the
+  composer as a Markdown quote.
+- **A dot on the jump-to-latest button** when something new lands below while you are scrolled up.
+
+### Changed
+
+- **Esc and Stop end the turn, not background agents.** Each agent keeps its own Stop in the
+  drawer; a foreground agent is part of the turn and still ends with it.
+- **Key caps in the composer's hints** (`@`, `/`, Enter or Ctrl+Enter, Esc, Tab), and the
+  composer's tooltips open above it.
+- **Bypass permissions is marked as dangerous** in the mode picker, in red, with a new icon.
+- **The working spinner is a CSS star**: no timer, no re-render, and still under reduced motion.
+
+### Fixed
+
+- **The context gauge's auto-compact point** (issue #386) now comes from Claude Code instead of
+  being computed from the model's window, which could put it hundreds of thousands of tokens off.
+
 ## [1.17.0] - 2026-12-10
 
 The chat says when a newer version of the extension is on the Marketplace, and the composer offers
