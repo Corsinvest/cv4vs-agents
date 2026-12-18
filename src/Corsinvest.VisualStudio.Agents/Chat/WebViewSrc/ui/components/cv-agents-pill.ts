@@ -57,7 +57,7 @@ export class CvAgentsPill extends LitElement {
 
     constructor() {
         super();
-        this._subs.rerenderOn('pastSubagents', 'subagentTasks', 'shellTaskCount');
+        this._subs.rerenderOn('pastSubagents', 'subagentTasks', 'shellTaskCount', 'sideQuestion');
     }
 
     private _onClick = (): void => {
@@ -69,7 +69,7 @@ export class CvAgentsPill extends LitElement {
     override render() {
         const counts = agentCounts(buildAgentRows(appState.subagentTasks, appState.pastSubagents));
         const shells = appState.shellTaskCount;
-        const state = pillState(counts, shells);
+        const state = pillState(counts, shells, appState.sideQuestion.thread.length);
         if (state.kind === 'hidden') {
             return nothing;
         }

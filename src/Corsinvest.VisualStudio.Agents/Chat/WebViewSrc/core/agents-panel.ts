@@ -217,12 +217,13 @@ export type PillState =
 export function pillState(
     counts: { working: number; finished: number },
     shells: number,
+    sideItems: number,
 ): PillState {
     return counts.working > 0
         ? { kind: 'active', count: counts.working, noun: 'agent' }
         : shells > 0
           ? { kind: 'active', count: shells, noun: 'task' }
-          : counts.finished > 0
+          : counts.finished > 0 || sideItems > 0
             ? { kind: 'idle' }
             : { kind: 'hidden' };
 }
