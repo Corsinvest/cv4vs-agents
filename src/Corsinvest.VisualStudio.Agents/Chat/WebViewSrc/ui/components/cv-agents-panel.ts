@@ -28,6 +28,7 @@ import {
     type AgentGroup,
     type AgentRef,
     type AgentRow,
+    type ShellTaskRow,
     type TreeRow,
 } from '../../core/agents-panel';
 import type {
@@ -96,6 +97,8 @@ const cleanDesc = (d: string): string => stripStatusVerb(d) || 'sub-agent';
 export class CvAgentsPanel extends LitElement {
     /** buildAgentRows' tree. */
     @property({ attribute: false }) rows: readonly AgentRow[] = [];
+    /** shellTaskRows' list: the shell commands running in the background. */
+    @property({ attribute: false }) shellTasks: readonly ShellTaskRow[] = [];
     @property({ type: Boolean }) open = false;
     @property({ attribute: false }) view: AgentsPanelView = { kind: 'list' };
     @property({ attribute: false }) detail: AgentDetail | null = null;
@@ -532,6 +535,9 @@ export class CvAgentsPanel extends LitElement {
                 this._stop(r.taskId);
             }
         }
+        for (const t of this.shellTasks) {
+            this._stop(t.taskId);
+        }
     };
 
     /** Keyed by toolUseId, which is what the CLI's request takes. */
@@ -565,12 +571,12 @@ export class CvAgentsPanel extends LitElement {
 
     /** Shown while anything can still be stopped: the list's header and the session page. */
     private _stopAllBtn() {
-        return this.rows.some((r) => r.running && r.taskId)
+        return this.rows.some((r) => r.running && r.taskId) || this.shellTasks.length > 0
             ? html`<button
                   class="cv-icon-btn cv-agents-stop"
                   type="button"
                   data-tip="Stop all"
-                  aria-label="Stop all agents"
+                  aria-label="Stop all agents and background tasks"
                   @click=${this._stopAll}
               >
                   <span class="cv-icon cv-icon-stop"></span>
@@ -791,9 +797,16 @@ export class CvAgentsPanel extends LitElement {
         const parts = total > 0 ? agentList(this.rows, this._expand) : null;
         return html`
             ${
-                total > 0
+                // Also with no agents while a shell runs: Stop all lives in this row.
+                total > 0 || this.shellTasks.length > 0
                     ? html`<div class="cv-agents-total">
-                          <span>${total} ${total === 1 ? 'agent' : 'agents'}</span>
+                          <span
+                              >${
+                                  total > 0
+                                      ? `${total} ${total === 1 ? 'agent' : 'agents'}`
+                                      : `${this.shellTasks.length} ${this.shellTasks.length === 1 ? 'task' : 'tasks'}`
+                              }</span
+                          >
                           ${this._stopAllBtn()}
                       </div>`
                     : nothing
@@ -809,7 +822,54 @@ export class CvAgentsPanel extends LitElement {
                       </div>`
                     : nothing
             }
+            ${this._shellSection()}
         `;
+    }
+
+    /** VS Code's agent map keeps these apart from the agents: under a rule, after everything
+     *  else, and only while one runs (the list drops a command when it ends). No detail to open
+     *  yet, so the row is no target and has no `>`. */
+    private _shellSection() {
+        const tasks = this.shellTasks;
+        if (tasks.length === 0) {
+            return nothing;
+        }
+        return html`<div class="cv-agents-shells">
+            <div class="cv-agents-shells-head">
+                ${tasks.length} background ${tasks.length === 1 ? 'task' : 'tasks'}
+            </div>
+            ${tasks.map((t) => this._shellRow(t))}
+        </div>`;
+    }
+
+    private _shellRow(t: ShellTaskRow) {
+        return html`<div class="cv-agents-row cv-agents-shell-row" data-task=${t.taskId}>
+            <span class="cv-agents-twisty-space"></span>
+            <span class="cv-agents-dot running"></span>
+            <div class="cv-agents-main">
+                <div class="cv-agents-line">
+                    <span class="cv-agents-desc" data-tip=${t.label}>${t.label}</span>
+                    ${
+                        t.startedAt
+                            ? html`<cv-elapsed
+                                  class="cv-agents-time"
+                                  .startedAt=${t.startedAt}
+                              ></cv-elapsed>`
+                            : nothing
+                    }
+                </div>
+                <div class="cv-agents-meta"><span class="cv-agents-now">shell</span></div>
+            </div>
+            <button
+                class="cv-icon-btn cv-agents-row-action cv-agents-stop"
+                type="button"
+                data-tip="Stop"
+                aria-label=${`Stop ${t.label}`}
+                @click=${() => this._stop(t.taskId)}
+            >
+                <span class="cv-icon cv-icon-stop"></span>
+            </button>
+        </div>`;
     }
 
     /** Always open: what is running is what the drawer is for. The empty space stands where

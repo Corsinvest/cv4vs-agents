@@ -24,13 +24,14 @@ import {
     replyTarget,
     rowFigures,
     sessionName,
+    shellTaskRows,
     statusLine,
     stripStatusVerb,
     topLevelToolId,
     visibleTree,
     type AgentRow,
 } from '../core/agents-panel';
-import type { SubagentSummaryDto, SubagentTask, UiEntry } from '../core/types';
+import type { BackgroundTaskDto, SubagentSummaryDto, SubagentTask, UiEntry } from '../core/types';
 
 const past = (agentId: string, o: Partial<SubagentSummaryDto> = {}): SubagentSummaryDto => ({
     agentId,
@@ -1021,4 +1022,62 @@ test('pageBackUntil: a null page stops it and keeps the pages already fetched', 
     assert.deepEqual(asked, [10, 9, 8]);
     assert.equal(r.found, false);
     assert.deepEqual(r.items, [80, 81, 90, 91]);
+});
+
+const bg = (taskId: string, o: Partial<BackgroundTaskDto> = {}): BackgroundTaskDto => ({
+    taskId,
+    taskType: 'local_bash',
+    description: `desc ${taskId}`,
+    toolUseId: `tu-${taskId}`,
+    startTime: 1000,
+    ...o,
+});
+
+test('shellTaskRows: shell commands only, background agents stay in their group', () => {
+    const rows = shellTaskRows([bg('a'), bg('b', { taskType: 'local_agent' })], () => 'ls');
+    assert.deepEqual(
+        rows.map((r) => r.taskId),
+        ['a'],
+    );
+});
+
+test('shellTaskRows: the command on one line, else the description, else a fallback', () => {
+    const commands: Record<string, string> = { 'tu-a': '  for i in 1 2; do\n  echo $i\ndone  ' };
+    const rows = shellTaskRows(
+        [bg('a'), bg('b'), bg('c', { description: '', toolUseId: null })],
+        (id) => commands[id],
+    );
+    assert.deepEqual(
+        rows.map((r) => r.label),
+        ['for i in 1 2; do echo $i done', 'desc b', 'Shell command'],
+    );
+});
+
+test('shellTaskRows: oldest first, an unknown start last, ties by id', () => {
+    const rows = shellTaskRows(
+        [
+            bg('z', { startTime: 0 }),
+            bg('c', { startTime: 3000 }),
+            bg('b', { startTime: 2000 }),
+            bg('a', { startTime: 2000 }),
+        ],
+        () => undefined,
+    );
+    assert.deepEqual(
+        rows.map((r) => r.taskId),
+        ['a', 'b', 'c', 'z'],
+    );
+    assert.equal(rows[3].startedAt, undefined);
+    assert.equal(rows[0].startedAt, 2000);
+});
+
+test('shellTaskRows: no list, no rows', () => {
+    assert.deepEqual(
+        shellTaskRows(null, () => 'x'),
+        [],
+    );
+    assert.deepEqual(
+        shellTaskRows([], () => 'x'),
+        [],
+    );
 });

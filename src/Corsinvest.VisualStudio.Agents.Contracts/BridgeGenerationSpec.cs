@@ -60,6 +60,7 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<SubagentUpdatedNotification>()
             .Member(x => nameof(x.Status)).Null()
             .Member(x => nameof(x.Description)).Null();
+        AddInterface<BackgroundTaskDto>().Member(x => nameof(x.ToolUseId)).Null();
         AddInterface<BackgroundTasksNotification>();
         AddInterface<CompactedNotification>();
         AddInterface<StatusNotification>();

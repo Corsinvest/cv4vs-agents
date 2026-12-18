@@ -553,6 +553,14 @@ public partial class ChatPaneControl
             else if (subtype == ClientMessages.SystemSubtype.TaskStarted)
             {
                 var taskType = obj.Val("task_type", (string)null);
+                // Every type: background_tasks_changed names a task without the tool call that
+                // launched it, and a background shell's command is read from that call.
+                var startedId = obj.Val("task_id", "");
+                var startedTool = obj.Val("tool_use_id", (string)null);
+                if (!string.IsNullOrEmpty(startedId) && !string.IsNullOrEmpty(startedTool))
+                {
+                    _taskToolUseIds[startedId] = startedTool;
+                }
                 // Only local_agent tasks appear as sub-agent chips; other task types have no pane of
                 // their own to open.
                 if (taskType != "local_agent") { return; }
@@ -600,6 +608,7 @@ public partial class ChatPaneControl
             }
             else if (subtype == ClientMessages.SystemSubtype.TaskNotification)
             {
+                _taskToolUseIds.Remove(obj.Val("task_id", ""));
                 _bridge.Send(BridgeMessages.ToWebView.Chat.SubagentEnded, new Contracts.SubagentEndedNotification
                 {
                     TaskId = obj.Val("task_id", ""),
@@ -667,11 +676,28 @@ public partial class ChatPaneControl
                 // the CLI launches asynchronously never make that transition: they are background
                 // from birth, so that flag never arrived and the chip filed them under the wrong
                 // heading. This list has them from the first moment.
+                var listed = tasks?.OfType<JObject>()
+                                  .Select(t => new Contracts.BackgroundTaskDto
+                                  {
+                                      TaskId = t.Val("task_id", ""),
+                                      TaskType = t.Val("task_type", ""),
+                                      Description = t.Val("description", ""),
+                                      StartTime = t.Val("start_time", 0L),
+                                      ToolUseId = t.Val("tool_use_id", (string)null),
+                                  })
+                                  .Where(t => !string.IsNullOrEmpty(t.TaskId))
+                                  .ToArray() ?? [];
+                foreach (var t in listed)
+                {
+                    if (string.IsNullOrEmpty(t.ToolUseId))
+                    {
+                        t.ToolUseId = _taskToolUseIds.TryGetValue(t.TaskId, out var tool) ? tool : null;
+                    }
+                }
                 _bridge.Send(BridgeMessages.ToWebView.Chat.BackgroundTasks, new Contracts.BackgroundTasksNotification
                 {
-                    TaskIds = tasks?.Select(t => t.Val("task_id", ""))
-                                    .Where(s => !string.IsNullOrEmpty(s))
-                                    .ToArray() ?? [],
+                    TaskIds = [.. listed.Select(t => t.TaskId)],
+                    Tasks = listed,
                 });
             }
             else if (subtype == ClientMessages.SystemSubtype.Informational)
@@ -862,6 +888,7 @@ public partial class ChatPaneControl
             // CHANGES, so a leftover set would stand until the next task started. Also covers an
             // auto-restart, which reaches here without anyone having decided to respawn.
             AbandonTurnState();
+            _taskToolUseIds.Clear();
             _bridge.Send(BridgeMessages.ToWebView.Chat.BackgroundTasks,
                          new Contracts.BackgroundTasksNotification());
 

@@ -329,6 +329,8 @@ public partial class ChatPaneControl : PaneControlBase
     // Session id we've already tried to auto-title, so we ask the CLI only once.
     private string _titledSessionId;
     private bool _initialized;
+    // task_id to the tool call that launched it, from task_started; per process.
+    private readonly Dictionary<string, string> _taskToolUseIds = new(StringComparer.Ordinal);
     // The three axes of "what is this pane doing". Independent on purpose: a turn can end while
     // background agents keep running, and a permission can be pending while they do. Written only
     // through the properties below, so no caller has to remember to tell anyone.

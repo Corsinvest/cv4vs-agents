@@ -4,6 +4,7 @@
  */
 import type {
     AgentRunTotalsDto,
+    BackgroundTaskDto,
     SubagentSummaryDto,
     SubagentTask,
     UiEntry,
@@ -667,6 +668,41 @@ export function agentList(
         background: live(bg),
         done: { count: over.flat().length, rows: visibleTree(over.flat(), overrides) },
     };
+}
+
+/** A shell command the CLI runs in the background, as the drawer's last section shows it. */
+export interface ShellTaskRow {
+    taskId: string;
+    /** The command on one line, else the Bash call's description. */
+    label: string;
+    /** ms; absent when the CLI sent no start time. */
+    startedAt?: number;
+}
+
+const oneLine = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
+
+/** The background shell commands of the CLI's task list, oldest first. Background agents are
+ *  left out: they have their own group. `commandOf` reads the command from the Bash call that
+ *  launched the task, which the list itself does not carry. */
+export function shellTaskRows(
+    tasks: readonly BackgroundTaskDto[] | null | undefined,
+    commandOf: (toolUseId: string) => string | undefined,
+): ShellTaskRow[] {
+    return (tasks ?? [])
+        .filter((t) => t.taskType === 'local_bash' && !!t.taskId)
+        .map((t) => ({
+            taskId: t.taskId,
+            label:
+                oneLine(t.toolUseId ? commandOf(t.toolUseId) : undefined) ||
+                oneLine(t.description) ||
+                'Shell command',
+            startedAt: t.startTime > 0 ? t.startTime : undefined,
+        }))
+        .sort(
+            (a, b) =>
+                (a.startedAt ?? Infinity) - (b.startedAt ?? Infinity) ||
+                (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0),
+        );
 }
 
 export function isTaskRunning(status: string | undefined): boolean {

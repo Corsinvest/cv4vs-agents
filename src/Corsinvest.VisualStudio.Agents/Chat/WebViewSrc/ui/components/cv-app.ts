@@ -57,10 +57,12 @@ import {
     mergeAgentSteps,
     pageBackUntil,
     replyTarget,
+    shellTaskRows,
     topLevelToolId,
     type AgentOutcome,
     type AgentRef,
     type AgentRow,
+    type ShellTaskRow,
 } from '../../core/agents-panel';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
@@ -163,6 +165,9 @@ export class CvApp extends LitElement {
     /** Ids the CLI last reported as running in the background. Not @state: it decides what a task
      *  is created with, and the map above is what the view renders. */
     private _backgroundTaskIds = new Set<string>();
+    /** The background shell commands, for the drawer's last section. Built when the list comes:
+     *  the Bash call holding the command is in the transcript before its task starts. */
+    @state() private _shellTasks: ShellTaskRow[] = [];
     @state() private _isBusy = appState.isBusy;
     @state() private _status = appState.status;
     /** A permission/Ask prompt is awaiting the user → hide the "waiting" spinner
@@ -761,6 +766,7 @@ export class CvApp extends LitElement {
                 this._orphanEvents = new Map();
                 this._subagentTasks = new Map();
                 this._backgroundTaskIds = new Set();
+                this._shellTasks = [];
                 appState.subagentTasks = [];
                 // The CLI's advisories are about the session that just went away ("session model
                 // could not be restored"), so they'd read as stale against the new one. The dead-CLI
@@ -1172,6 +1178,10 @@ export class CvApp extends LitElement {
                     // Kept for the tasks that have not arrived yet: this message beats
                     // subagent_started to the WebView, so the set has to outlive the call.
                     this._backgroundTaskIds = ids;
+                    this._shellTasks = shellTaskRows(d?.tasks, (toolUseId) => {
+                        const command = this._transcript.findTool(toolUseId)?.data.input?.command;
+                        return typeof command === 'string' ? command : undefined;
+                    });
                     let changed = false;
                     const m = new Map(this._subagentTasks);
                     for (const [id, t] of m) {
@@ -2968,6 +2978,7 @@ export class CvApp extends LitElement {
 
             <cv-agents-panel
                 .rows=${this._agentRows}
+                .shellTasks=${this._shellTasks}
                 .detail=${this._agentDetail}
                 .pendingToolUseId=${this._pendingToolUseId}
                 .sessionTitle=${this._sessionTitle}

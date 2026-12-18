@@ -349,6 +349,25 @@ cv-elapsed.cv-agents-time {
     color: var(--colorStatusDangerForeground1, #d13438);
 }
 
+/* "N background tasks": the shell commands, under a rule as wide as the drawer (over the body's
+ * padding), apart from the agents' tree. */
+.cv-agents-shells {
+    margin: 8px -8px 0;
+    padding: 2px 8px 0;
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+/* Nothing to open: the row is no target, only its Stop is. */
+.cv-agents-row.cv-agents-shell-row {
+    cursor: default;
+}
+/* Like "N agents" at the top: normal case, the count's size and colour. */
+.cv-agents-shells-head {
+    min-height: 24px;
+    padding: 6px 4px;
+    color: var(--colorNeutralForeground3);
+    font-variant-numeric: tabular-nums;
+}
+
 .cv-agents-detail-head {
     display: flex;
     align-items: center;

@@ -26,7 +26,7 @@ When the pane is too narrow to fit both, the panel covers the conversation inste
 beside it.
 
 Under the panel's title, the count of the session's agents ("78 agents"), with a **Stop all**
-button beside it while any agent is running. The list below is a
+button beside it while any agent or background task is running. The list below is a
 tree rooted at the chat's own session: its first row carries the session's name (the title the pane
 toolbar shows, or "This chat" before it has one), a dot that pulses while the main turn is working,
 and a line such as "Main agent · Opus 4.8 · 298k tokens in context". Its chevron folds everything
@@ -74,13 +74,26 @@ long list stays readable:
 A click anywhere else on a row opens its details too; from the keyboard, Tab reaches the buttons.
 The session row's `>` opens the session's own page: whether it is idle or working, the model, how
 many tokens the conversation holds in context, and how many of its agents are working and
-finished. While agents run, **Stop all** in that page's header stops every one of them.
+finished. While agents or background tasks run, **Stop all** in that page's header stops every
+one of them.
 
 The current tool matters more than it looks: with several near-identical agents ("Run build
 simulation loop", "Run scan simulation loop") it is often the only thing that tells them apart.
 
 Background and async sub-agents are tracked too: the turn is reported as *finished* only once they
 have actually finished, not when the main reply ends.
+
+### Background tasks
+
+Shell commands Claude runs in the background (a Bash call started in the background, or one moved
+there while it ran) are not agents, and they get a section of their own at the bottom of the list,
+under a line across the panel: **N background tasks**. It shows only while at least one runs, and a
+command leaves it as soon as it ends. Background agents stay in their Background group, not here.
+
+Each row has a pulsing dot, the command on one line (its description when the command is not in
+the conversation), how long it has been running, and "shell" under it. A **Stop** button, shown
+when the pointer is over the row, ends that command; **Stop all** ends them with the agents. These
+rows have no details yet.
 
 ### An agent's details
 
@@ -130,8 +143,8 @@ that failed turns its Agent row red; one you stopped does not.
 ## Stopping one
 
 Press **Stop** on the agent's row in the panel, or in the header of its details: that agent only,
-the others carry on. To stop every running agent at once, press **Stop all** beside the count at
-the top of the list, or in the header of the session's page (the `>` on the session row).
+the others carry on. To stop every running agent and background task at once, press **Stop all**
+beside the count at the top of the list, or in the header of the session's page (the `>` on the session row).
 
 There is no confirmation: stopping is immediate. A stopped sub-agent reports back as cancelled and
 the main turn continues with what it has.

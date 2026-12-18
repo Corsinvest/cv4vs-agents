@@ -211,16 +211,33 @@ public class SubagentEndedNotification
     public string Status { get; set; }
 }
 
-/// <summary>Which sub-agents are running in the background, as ids (background_tasks_changed).
-/// <para>Ids only, deliberately: the rows themselves (description, tools, tokens, duration)
-/// come from the task_started/task_progress pair and are already tracked. This says which of
-/// those to file under "background", nothing more.</para>
+/// <summary>One entry of the CLI's background task list (background_tasks_changed).</summary>
+public class BackgroundTaskDto
+{
+    public string TaskId { get; set; } = "";
+    /// <summary>The CLI's own value: "local_bash" for a shell command, "local_agent" for a
+    /// sub-agent, passed through so a type added later reaches the WebView unchanged.</summary>
+    public string TaskType { get; set; } = "";
+    public string Description { get; set; } = "";
+    /// <summary>The tool call that launched it, from its task_started: the list itself does not
+    /// carry it. Null for a task that started before this process saw it.</summary>
+    public string ToolUseId { get; set; }
+    /// <summary>Milliseconds since the epoch, 0 when the CLI sent none.</summary>
+    public long StartTime { get; set; }
+}
+
+/// <summary>What is running in the background (background_tasks_changed).
+/// <para>TaskIds is every id of the list: for a sub-agent the row itself (description, tools,
+/// tokens, duration) comes from the task_started/task_progress pair and is already tracked, so
+/// this only says which of those to file under "background". Tasks is the same list whole, for
+/// the tasks no other message describes: background shell commands.</para>
 /// <para>REPLACE semantics: the whole set every time, so the receiver swaps rather than merges.
 /// Empty means none. The CLI emits nothing at startup, so an empty set is also the right state
 /// after a restart.</para></summary>
 public class BackgroundTasksNotification
 {
     public string[] TaskIds { get; set; } = [];
+    public BackgroundTaskDto[] Tasks { get; set; } = [];
 }
 
 /// <summary>A change to a sub-agent already being tracked (task_updated): a new status, or a

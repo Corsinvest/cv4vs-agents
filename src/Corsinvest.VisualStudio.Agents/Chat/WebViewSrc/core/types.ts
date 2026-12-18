@@ -84,6 +84,7 @@ export type { SubagentProgressNotification } from './generated/SubagentProgressN
 export type { SubagentEndedNotification } from './generated/SubagentEndedNotification';
 export type { SubagentUpdatedNotification } from './generated/SubagentUpdatedNotification';
 export type { BackgroundTasksNotification } from './generated/BackgroundTasksNotification';
+export type { BackgroundTaskDto } from './generated/BackgroundTaskDto';
 export type { SubagentUsageDto } from './generated/SubagentUsageDto';
 
 /** Context compaction (`chat_compacted`, header-only: uuid/trigger/preTokens) and CLI process
