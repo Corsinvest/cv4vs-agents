@@ -78,7 +78,9 @@ export class CvAgentsPill extends LitElement {
     override render() {
         const counts = agentCounts(buildAgentRows(appState.subagentTasks, appState.pastSubagents));
         const shells = appState.shellTaskCount;
-        const state = pillState(counts, shells, appState.sideQuestion.thread.length);
+        const side = appState.sideQuestion;
+        // A question still waiting counts: with no agents it is the only way back to its tab.
+        const state = pillState(counts, shells, side.thread.length + (side.pending ? 1 : 0));
         if (state.kind === 'hidden') {
             return nothing;
         }
@@ -86,7 +88,10 @@ export class CvAgentsPill extends LitElement {
         const tasks = shells > 0 ? `, ${shells} background ${shells === 1 ? 'task' : 'tasks'}` : '';
         const unread = appState.sideQuestion.unread;
         const news = unread ? ', a side answer to read' : '';
-        const tip = `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished${tasks}${news} · Click to open`;
+        const onlySide = working + finished + shells === 0;
+        const tip = onlySide
+            ? `Side question${news} · Click to open`
+            : `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished${tasks}${news} · Click to open`;
         return html`
             <fluent-button
                 class="trigger"
@@ -102,7 +107,7 @@ export class CvAgentsPill extends LitElement {
                               ><span class="dot"></span>${state.count}
                               ${state.count === 1 ? state.noun : `${state.noun}s`}</span
                           >`
-                        : html`<span class="idle">Agents</span>`
+                        : html`<span class="idle">${onlySide ? 'Side question' : 'Agents'}</span>`
                 }${unread ? html`<span class="unread"></span>` : nothing}
             </fluent-button>
         `;

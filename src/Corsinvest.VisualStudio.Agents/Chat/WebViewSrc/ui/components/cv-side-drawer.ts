@@ -16,6 +16,8 @@ export interface DrawerTab {
     content: unknown;
     /** Buttons for the head, beside Close, while this tab is active. */
     actions?: unknown;
+    /** No tab button, but the content stays rendered (hidden), keeping its own state. */
+    hidden?: boolean;
 }
 
 const WIDTH_KEY = 'cv.agentsPanel.width';
@@ -194,7 +196,8 @@ export class CvSideDrawer extends LitElement {
     };
 
     override render() {
-        const current = this.tabs.find((t) => t.id === this.active) ?? this.tabs[0];
+        const shown = this.tabs.filter((t) => !t.hidden);
+        const current = shown.find((t) => t.id === this.active) ?? shown[0];
         return html`<fluent-drawer
             type="inline"
             position="end"
@@ -220,15 +223,18 @@ export class CvSideDrawer extends LitElement {
                         activeid=${current ? tabDomId(current.id) : nothing}
                         @change=${this._onTabChange}
                     >
-                        ${this.tabs.map(
+                        ${repeat(
+                            shown,
+                            (t) => t.id,
                             (t) =>
                                 html`<fluent-tab id=${tabDomId(t.id)}
                                     >${t.label}${
                                         t.dot
                                             ? html`<span
-                                                  class="cv-drawer-dot"
-                                                  aria-label="new"
-                                              ></span>`
+                                                      class="cv-drawer-dot"
+                                                      aria-hidden="true"
+                                                  ></span
+                                                  ><span class="cv-drawer-sr">, new</span>`
                                             : nothing
                                     }</fluent-tab
                                 >`,

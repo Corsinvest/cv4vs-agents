@@ -204,10 +204,14 @@ export class CvSpinner extends LitElement {
      *  (incl. "") leaves the star to speak for itself, or falls back to the random verb
      *  while SHOW_RANDOM_VERBS is on. */
     @property() status = '';
+    /** Off for a wait that is not the main turn (a side question): the deltas counted here are
+     *  the main turn's, and a side question streams none. */
+    @property({ type: Boolean, attribute: 'no-tokens' }) noTokens = false;
 
     /** Map a known CLI status to its spinner label. Add entries here as new statuses appear. */
     private static readonly STATUS_LABELS: Record<string, string> = {
         compacting: 'Compacting',
+        answering: 'Answering',
     };
 
     @state() private _verb = pickRandomVerb();
@@ -229,6 +233,10 @@ export class CvSpinner extends LitElement {
 
     override connectedCallback(): void {
         super.connectedCallback();
+        this._startClock();
+        if (this.noTokens) {
+            return;
+        }
         // Main thread only (parentToolUseId null): a sub-agent's own output is its chip's business,
         // and counting it here would make the number jump for work this line isn't measuring.
         this._offs.push(
@@ -252,6 +260,9 @@ export class CvSpinner extends LitElement {
                 },
             ),
         );
+    }
+
+    private _startClock(): void {
         this._scheduleNextVerb();
         // performance.now(): monotonic, so a system-clock change mid-turn can't make the counter
         // jump or go backwards. The element is created when the turn starts and destroyed when it

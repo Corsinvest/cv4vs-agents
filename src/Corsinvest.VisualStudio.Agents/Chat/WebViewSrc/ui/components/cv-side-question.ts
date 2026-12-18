@@ -3,10 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
-import { customElement, property, query } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { unsafeHTML } from 'lit/directives/unsafe-html.js';
+import ChevronDown16Regular from '@fluentui/svg-icons/icons/chevron_down_16_regular.svg';
 import './cv-message';
+import './cv-spinner';
 import { EMPTY_SIDE, type SideItem, type SideQuestionState } from '../../core/side-question';
+import { state as appState } from '../../core/state';
+import { StateSubscriptions } from '../../core/state-subscriptions';
 
 /**
  * The Side question tab of the drawer: the questions asked with /btw and their answers, and a
@@ -21,13 +26,27 @@ export class CvSideQuestion extends LitElement {
 
     @query('.cv-side-thread') private _thread!: HTMLElement | null;
     @query('.cv-side-input') private _input!: HTMLTextAreaElement | null;
+    /** The jump button, with the chat's own hysteresis: shown after 300px up, hidden within 120. */
+    @state() private _showJump = false;
+    /** Something landed below while the reader was scrolled up. */
+    @state() private _unseen = false;
+    /** At the bottom before this update: only then does new content pull the list down. */
+    private _follow = true;
+    private readonly _subs = new StateSubscriptions(this);
+
+    constructor() {
+        super();
+        this._subs.rerenderOn('sideQuestionDraft');
+    }
 
     override createRenderRoot() {
         return this;
     }
 
+    /** Called when the tab is opened: the list was hidden, with nothing to measure, until now. */
     focusInput(): void {
         void this.updateComplete.then(() => {
+            this._toBottom();
             const ta = this._input;
             if (ta) {
                 ta.focus();
@@ -36,15 +55,61 @@ export class CvSideQuestion extends LitElement {
         });
     }
 
+    private _distance(): number {
+        const el = this._thread;
+        return el ? el.scrollHeight - el.scrollTop - el.clientHeight : 0;
+    }
+
+    /** After the frame: the answer's markdown is laid out once cv-message has rendered it. */
+    private _toBottom(): void {
+        requestAnimationFrame(() => {
+            const el = this._thread;
+            if (el) {
+                el.scrollTop = el.scrollHeight;
+            }
+            this._showJump = false;
+            this._unseen = false;
+        });
+    }
+
+    private _onScroll = (): void => {
+        const el = this._thread;
+        // A hidden tab measures 0: nothing it reports means anything.
+        if (!el || el.clientHeight === 0) {
+            return;
+        }
+        const d = this._distance();
+        if (!this._showJump && d > 300) {
+            this._showJump = true;
+        } else if (this._showJump && d < 120) {
+            this._showJump = false;
+            this._unseen = false;
+        }
+    };
+
+    protected override willUpdate(changed: PropertyValues<this>): void {
+        if (changed.has('state')) {
+            this._follow =
+                !this._thread || this._thread.clientHeight === 0 || this._distance() <= 80;
+        }
+    }
+
     protected override updated(changed: PropertyValues<this>): void {
         const before = changed.get('state') as SideQuestionState | undefined;
         if (
-            this._thread &&
-            before &&
-            (before.thread.length !== this.state.thread.length ||
-                before.pending !== this.state.pending)
+            !before ||
+            (before.thread.length === this.state.thread.length &&
+                before.pending === this.state.pending)
         ) {
-            this._thread.scrollTop = this._thread.scrollHeight;
+            return;
+        }
+        // A question the user has just asked always shows; an answer only pulls a reader who was
+        // already at the bottom, as in the chat.
+        const asked = !!this.state.pending && before.pending !== this.state.pending;
+        if (asked || this._follow) {
+            this._toBottom();
+        } else {
+            this._unseen = true;
         }
     }
 
@@ -60,7 +125,7 @@ export class CvSideQuestion extends LitElement {
     };
 
     private _onInput = (e: Event): void => {
-        this._emit('side-draft', { text: (e.target as HTMLTextAreaElement).value });
+        appState.sideQuestionDraft = (e.target as HTMLTextAreaElement).value;
     };
 
     private _onKeyDown = (e: KeyboardEvent): void => {
@@ -99,12 +164,13 @@ export class CvSideQuestion extends LitElement {
     }
 
     override render() {
-        const { thread, pending, draft } = this.state;
+        const { thread, pending } = this.state;
+        const draft = appState.sideQuestionDraft;
         const empty = thread.length === 0 && !pending;
-        return html`<div class="cv-side-thread" aria-live="polite">
+        return html`<div class="cv-side-thread" aria-live="polite" @scroll=${this._onScroll}>
                 ${
                     empty
-                        ? html`<div class="cv-agents-empty">
+                        ? html`<div class="cv-side-empty">
                               Ask a quick side question without interrupting Claude.
                           </div>`
                         : nothing
@@ -119,9 +185,26 @@ export class CvSideQuestion extends LitElement {
                 ${
                     pending
                         ? html`<cv-message msg-role="user" .text=${pending.question}></cv-message>
-                              <div class="cv-side-pending">Answering…</div>`
+                              <cv-spinner
+                                  class="cv-side-pending"
+                                  status="answering"
+                                  no-tokens
+                              ></cv-spinner>`
                         : nothing
                 }
+                <fluent-button
+                    class="cv-side-jump"
+                    shape="circular"
+                    size="small"
+                    icon-only
+                    data-tip="Jump to the latest"
+                    aria-label="Jump to the latest"
+                    ?hidden=${!this._showJump}
+                    ?data-unseen=${this._unseen}
+                    @click=${(): void => this._toBottom()}
+                >
+                    ${unsafeHTML(ChevronDown16Regular)}
+                </fluent-button>
             </div>
             <div class="cv-side-composer">
                 <textarea

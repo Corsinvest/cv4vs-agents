@@ -18,7 +18,39 @@ cv-side-question {
     padding: 6px 8px 12px;
     font-size: var(--fontSizeBase200);
 }
-.cv-side-pending,
+/* The chat's #jump-to-bottom, for this list: sticky at the scroller's bottom edge, floated out of
+ * the flow so it adds no height. */
+.cv-side-jump {
+    position: sticky;
+    float: right;
+    bottom: 8px;
+    right: 4px;
+    z-index: 3;
+    padding: 4px;
+    min-width: 0;
+    box-shadow: var(--shadow16);
+}
+.cv-side-jump[hidden] {
+    display: none;
+}
+.cv-side-jump[data-unseen]::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--colorPaletteDarkOrangeBorderActive);
+    box-shadow: 0 0 0 2px var(--colorNeutralBackground1);
+}
+.cv-side-empty {
+    padding: 12px 4px;
+    color: var(--colorNeutralForeground3);
+}
+.cv-side-pending {
+    display: block;
+}
 .cv-side-notice {
     padding: 4px 4px 8px;
     color: var(--colorNeutralForeground3);

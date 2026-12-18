@@ -70,6 +70,15 @@ cv-side-drawer[overlay] {
     border-radius: 50%;
     background: var(--colorBrandForeground1);
 }
+/* The dot's meaning, for a screen reader only. */
+.cv-drawer-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
 /* Each tab's content stays rendered; only the active one is shown. */
 .cv-drawer-pane {
     display: flex;

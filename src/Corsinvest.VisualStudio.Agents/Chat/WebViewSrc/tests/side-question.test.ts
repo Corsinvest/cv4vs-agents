@@ -7,9 +7,11 @@ import assert from 'node:assert/strict';
 import {
     acceptsAnswer,
     appendQuote,
+    drawerTabState,
     EMPTY_SIDE,
     historyOf,
     parseBtw,
+    rejectionItem,
     type SideItem,
 } from '../core/side-question';
 
@@ -54,4 +56,39 @@ test('parseBtw recognises /btw only at the start, as a whole word', () => {
 test('appendQuote puts the quote under the draft, ready for the question', () => {
     assert.equal(appendQuote('', '> a'), '> a\n\n');
     assert.equal(appendQuote('domanda', '> a'), 'domanda\n\n> a\n\n');
+});
+
+test('rejectionItem: a bridge timeout is an error, anything else a cancellation', () => {
+    assert.deepEqual(rejectionItem('i', 'q', 'bridge request timeout: ask_side_question', 5), {
+        id: 'i',
+        question: 'q',
+        kind: 'error',
+        error: 'no answer in time',
+        at: 5,
+    });
+    assert.deepEqual(rejectionItem('i', 'q', 'session changed', 5), {
+        id: 'i',
+        question: 'q',
+        kind: 'cancelled',
+        at: 5,
+    });
+});
+
+test('drawerTabState: the Agents tab stays while chosen, and the shown tab never jumps away', () => {
+    // No side question: Agents as always.
+    assert.deepEqual(drawerTabState(false, false, 'agents'), {
+        agentsVisible: true,
+        active: 'agents',
+    });
+    // A side question and no agents: only its tab.
+    assert.deepEqual(drawerTabState(false, true, 'btw'), { agentsVisible: false, active: 'btw' });
+    // Agents chosen (an Agent row opened, a detail on screen) keeps its tab with no rows listed.
+    assert.deepEqual(drawerTabState(false, true, 'agents'), {
+        agentsVisible: true,
+        active: 'agents',
+    });
+    // An agent starting while the Side question tab is chosen adds the tab, does not switch to it.
+    assert.deepEqual(drawerTabState(true, true, 'btw'), { agentsVisible: true, active: 'btw' });
+    // The Side question chosen but gone (cleared): back to Agents.
+    assert.deepEqual(drawerTabState(true, false, 'btw'), { agentsVisible: true, active: 'agents' });
 });

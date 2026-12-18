@@ -892,21 +892,21 @@
           "wait": 700
         },
         {
-          "eval": "document.querySelectorAll('cv-agents-panel cv-elapsed').forEach((e,i)=>{e.startedAt=Date.now()-(i===0?42000:57000)})"
+          "eval": "document.querySelectorAll('cv-agents-view cv-elapsed').forEach((e,i)=>{e.startedAt=Date.now()-(i===0?42000:57000)})"
         },
         {
           "wait": 1200
         },
         {
-          "hover": "cv-agents-panel .cv-agents-row:has-text('Check FeedPoller') .cv-agents-tok"
+          "hover": "cv-agents-view .cv-agents-row:has-text('Check FeedPoller') .cv-agents-tok"
         },
         {
           "wait": 400
         }
       ],
       "clip": [
-        "cv-agents-panel .cv-agents-tabs",
-        "cv-agents-panel .cv-agents-row >> nth=-1"
+        "cv-side-drawer .cv-drawer-tabs",
+        "cv-agents-view .cv-agents-row >> nth=-1"
       ],
       "after": [
         {
@@ -954,13 +954,13 @@
         }
       ],
       "clip": [
-        "cv-agents-panel .cv-agents-tabs",
-        "cv-agents-panel .cv-agents-detail-steps"
+        "cv-side-drawer .cv-drawer-tabs",
+        "cv-agents-view .cv-agents-detail-steps"
       ],
       "padding": 8,
       "after": [
         {
-          "click": "cv-agents-panel button[aria-label='Close']"
+          "click": "cv-side-drawer button[aria-label='Close']"
         }
       ]
     },

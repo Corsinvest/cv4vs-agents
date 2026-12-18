@@ -19,8 +19,6 @@ export interface SideItem {
 export interface SideQuestionState {
     thread: readonly SideItem[];
     pending: { id: string; question: string } | null;
-    /** The side composer's text: the reply-text menu fills it while the tab is closed. */
-    draft: string;
     /** An answer arrived while the tab was not on screen. */
     unread: boolean;
     /** The tab exists: the user opened it, or it has something to show. */
@@ -30,7 +28,6 @@ export interface SideQuestionState {
 export const EMPTY_SIDE: SideQuestionState = {
     thread: [],
     pending: null,
-    draft: '',
     unread: false,
     shown: false,
 };
@@ -62,4 +59,26 @@ export function parseBtw(text: string): { question: string } | null {
 export function appendQuote(draft: string, quote: string): string {
     const head = draft.trimEnd();
     return `${head ? `${head}\n\n` : ''}${quote}\n\n`;
+}
+
+/** A side question whose request was rejected before an answer came. The bridge's own timeout is
+ *  a failure the user should see; any other rejection (the session changed under it, the bridge
+ *  went away) took the question with it. */
+export function rejectionItem(id: string, question: string, message: string, at: number): SideItem {
+    return message.startsWith('bridge request timeout')
+        ? { id, question, kind: 'error', error: 'no answer in time', at }
+        : { id, question, kind: 'cancelled', at };
+}
+
+/** Which drawer tabs show and which is active. The Agents tab stays while it is the one chosen
+ *  (an agent's detail may be on screen with no row listed yet), and the tab chosen is the one
+ *  shown whenever it exists, so a tab appearing never pulls the user away from the other. */
+export function drawerTabState(
+    hasAgents: boolean,
+    sideShown: boolean,
+    chosen: 'agents' | 'btw',
+): { agentsVisible: boolean; active: 'agents' | 'btw' } {
+    const agentsVisible = hasAgents || !sideShown || chosen === 'agents';
+    const active = chosen === 'btw' && sideShown ? 'btw' : agentsVisible ? 'agents' : 'btw';
+    return { agentsVisible, active };
 }

@@ -119,12 +119,16 @@ import type {
 import { takeReplay } from '../../core/sent-prompts';
 import { pendingPrompts, type ReplayAction } from '../../core/pending-prompts';
 import { EMPTY } from '../../core/types';
+/** Past ClaudeClient's five minutes for side_question: the host's timeout is the one to report. */
+const SIDE_QUESTION_TIMEOUT_MS = 330_000;
 import { CancelPromptReq, GetHistoryReq, SideQuestionReq } from '../../core/request-types';
 import {
     acceptsAnswer,
     appendQuote,
+    drawerTabState,
     EMPTY_SIDE,
     historyOf,
+    rejectionItem,
     type SideItem,
     type SideQuestionState,
 } from '../../core/side-question';
@@ -774,6 +778,7 @@ export class CvApp extends LitElement {
                     // ended belonged to the one that went. So do its side questions.
                     this._agentsOpen = false;
                     appState.sideQuestion = EMPTY_SIDE;
+                    appState.sideQuestionDraft = '';
                     this._drawerTab = 'agents';
                     this._agentOutcomes.clear();
                     if (this._agentsPanel) {
@@ -2043,13 +2048,12 @@ export class CvApp extends LitElement {
         );
     }
 
+    private _tabState() {
+        return drawerTabState(this._hasAgentsTab(), appState.sideQuestion.shown, this._drawerTab);
+    }
+
     private _activeDrawerTab(): 'agents' | 'btw' {
-        const side = appState.sideQuestion.shown;
-        return this._drawerTab === 'btw' && side
-            ? 'btw'
-            : this._hasAgentsTab() || !side
-              ? 'agents'
-              : 'btw';
+        return this._tabState().active;
     }
 
     private _markSideSeen(): void {
@@ -2061,10 +2065,10 @@ export class CvApp extends LitElement {
     /** /btw, the menu entry or the reply-text menu: the drawer opens on the Side question tab.
      *  A question is asked at once; a quote only goes into the draft. */
     openSideQuestion(question?: string, quote?: string): void {
-        const draft = quote
-            ? appendQuote(appState.sideQuestion.draft, quote)
-            : appState.sideQuestion.draft;
-        this._setSide({ shown: true, unread: false, draft });
+        if (quote) {
+            appState.sideQuestionDraft = appendQuote(appState.sideQuestionDraft, quote);
+        }
+        this._setSide({ shown: true, unread: false });
         this._drawerTab = 'btw';
         if (!this._agentsOpen) {
             this._agentsOpen = true;
@@ -2073,7 +2077,10 @@ export class CvApp extends LitElement {
         if (question) {
             void this._askSide(question);
         }
-        void this.updateComplete.then(() => this._sidePanel?.focusInput());
+        // The tab may be created in this very update, by the drawer's own render after ours.
+        void this.updateComplete
+            .then(() => this._sideDrawer?.updateComplete)
+            .then(() => this._sidePanel?.focusInput());
     }
 
     private async _askSide(question: string): Promise<void> {
@@ -2094,10 +2101,13 @@ export class CvApp extends LitElement {
         this._setSide({ thread, pending: { id, question }, shown: true });
         let item: SideItem;
         try {
-            const r = await bridge.sendRequest(SideQuestionReq, {
-                question,
-                history: historyOf(thread),
-            });
+            // Past the host's own five minutes, so a slow answer ends in its timeout error and not
+            // in the bridge's default 30 s, which would drop an answer still on its way.
+            const r = await bridge.sendRequest(
+                SideQuestionReq,
+                { question, history: historyOf(thread) },
+                SIDE_QUESTION_TIMEOUT_MS,
+            );
             item = r.error
                 ? { id, question, kind: 'error', error: r.error, at: Date.now() }
                 : {
@@ -2110,10 +2120,8 @@ export class CvApp extends LitElement {
                       fallbackNotice: r.fallbackNotice ?? undefined,
                       at: Date.now(),
                   };
-        } catch {
-            // Rejected by a session change (rejectAllPending) or the bridge going away: the
-            // question is gone with what it was asked about.
-            item = { id, question, kind: 'cancelled', at: Date.now() };
+        } catch (err) {
+            item = rejectionItem(id, question, err instanceof Error ? err.message : '', Date.now());
         }
         if (!acceptsAnswer(appState.sideQuestion, id)) {
             return;
@@ -2131,12 +2139,8 @@ export class CvApp extends LitElement {
     };
 
     private _onSideSend = (e: CustomEvent<{ question: string }>): void => {
-        this._setSide({ draft: '' });
+        appState.sideQuestionDraft = '';
         void this._askSide(e.detail.question);
-    };
-
-    private _onSideDraft = (e: CustomEvent<{ text: string }>): void => {
-        this._setSide({ draft: e.detail.text });
     };
 
     private _onSideClear = (): void => {
@@ -2439,23 +2443,24 @@ export class CvApp extends LitElement {
     private _drawerTabs(): DrawerTab[] {
         const side = appState.sideQuestion;
         const tabs: DrawerTab[] = [];
-        if (this._hasAgentsTab() || !side.shown) {
-            tabs.push({
-                id: 'agents',
-                label: 'Agents',
-                content: html`<cv-agents-view
-                    .rows=${this._agentRows}
-                    .shellTasks=${this._shellTasks}
-                    .detail=${this._agentDetail}
-                    .pendingToolUseId=${this._pendingToolUseId}
-                    .sessionTitle=${this._sessionTitle}
-                    .outcomeOf=${this._agentOutcomeOf}
-                    .totalsOf=${this._agentTotalsOf}
-                    ?open=${this._agentsOpen}
-                    @agents-detail-change=${this._onAgentsDetailChange}
-                ></cv-agents-view>`,
-            });
-        }
+        // Always rendered, its tab only hidden: the view keeps its detail and tree while the
+        // session has no agent listed (a list still loading, an Options reload emptying it).
+        tabs.push({
+            id: 'agents',
+            label: 'Agents',
+            hidden: !this._tabState().agentsVisible,
+            content: html`<cv-agents-view
+                .rows=${this._agentRows}
+                .shellTasks=${this._shellTasks}
+                .detail=${this._agentDetail}
+                .pendingToolUseId=${this._pendingToolUseId}
+                .sessionTitle=${this._sessionTitle}
+                .outcomeOf=${this._agentOutcomeOf}
+                .totalsOf=${this._agentTotalsOf}
+                ?open=${this._agentsOpen}
+                @agents-detail-change=${this._onAgentsDetailChange}
+            ></cv-agents-view>`,
+        });
         if (side.shown) {
             tabs.push({
                 id: 'btw',
@@ -3195,7 +3200,6 @@ export class CvApp extends LitElement {
                 @toggle=${this._onAgentsDrawerToggle}
                 @drawer-tab-change=${this._onDrawerTabChange}
                 @side-send=${this._onSideSend}
-                @side-draft=${this._onSideDraft}
             ></cv-side-drawer>
         `;
     }

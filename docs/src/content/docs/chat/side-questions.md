@@ -30,7 +30,8 @@ run a command or search. If the answer is not in the conversation, it says so; a
 conversation instead.
 
 A new question asked while the previous one is still waiting replaces it: the earlier one is marked
-cancelled.
+cancelled and its answer is dropped. Claude may still finish it, so it can still count against your
+usage.
 
 ## What stays, and where
 
