@@ -18,7 +18,7 @@ answered at once, beside the turn, and leaves the conversation as it was.
   text**. The selection goes into the side question's box as a quote; write your question under it
   and send.
 
-The question and its answer appear in the **Side question** tab of the panel on the right of the
+The question and its answer appear in the **Aside** tab of the panel on the right of the
 chat, next to the [Agents](/cv4vs-agents/chat/sub-agents/) tab. The box at the bottom of the tab
 asks the next one. Enter sends, or Ctrl+Enter when the composer is set to send with Ctrl+Enter.
 
@@ -29,9 +29,12 @@ the side questions you asked before in the tab. Claude has **no tools** here: it
 run a command or search. If the answer is not in the conversation, it says so; ask in the main
 conversation instead.
 
-A new question asked while the previous one is still waiting replaces it: the earlier one is marked
-cancelled and its answer is dropped. Claude may still finish it, so it can still count against your
-usage.
+While a question waits, the send button turns into **Stop** (or press `Esc` in the box): Claude
+stops answering and the question stays in the tab, marked cancelled. A new question asked while the
+previous one is still waiting replaces it the same way, and so does clearing the tab.
+
+Under each answer, hovering shows the same row as in the chat: copy, read aloud, when it came and
+how long it took.
 
 ## What stays, and where
 

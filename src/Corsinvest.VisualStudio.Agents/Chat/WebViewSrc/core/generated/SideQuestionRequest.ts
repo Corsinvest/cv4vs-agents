@@ -6,6 +6,7 @@
 import { SideQuestionHistoryItem } from './SideQuestionHistoryItem';
 
 export interface SideQuestionRequest {
+    id: string;
     question: string;
     history: SideQuestionHistoryItem[];
 }

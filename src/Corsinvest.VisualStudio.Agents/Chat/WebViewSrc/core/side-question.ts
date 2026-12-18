@@ -13,12 +13,20 @@ export interface SideItem {
     /** The model refused and another one answered: the CLI's notice saying so. */
     fallbackNotice?: string;
     error?: string;
+    /** When it was asked; `at` is when it ended. */
+    askedAt?: number;
     at: number;
+}
+
+export interface SidePending {
+    id: string;
+    question: string;
+    askedAt: number;
 }
 
 export interface SideQuestionState {
     thread: readonly SideItem[];
-    pending: { id: string; question: string } | null;
+    pending: SidePending | null;
     /** An answer arrived while the tab was not on screen. */
     unread: boolean;
     /** The tab exists: the user opened it, or it has something to show. */
@@ -68,6 +76,25 @@ export function rejectionItem(id: string, question: string, message: string, at:
     return message.startsWith('bridge request timeout')
         ? { id, question, kind: 'error', error: 'no answer in time', at }
         : { id, question, kind: 'cancelled', at };
+}
+
+/** How long the answer took, 0 when the question's time is unknown. */
+export function sideDurationMs(item: SideItem): number {
+    return item.askedAt ? item.at - item.askedAt : 0;
+}
+
+/** The question still waiting, stopped: by the user, or by a new question taking its place. */
+export function stoppedItem(p: SidePending, at: number): SideItem {
+    return { id: p.id, question: p.question, kind: 'cancelled', askedAt: p.askedAt, at };
+}
+
+/** ↑/↓ through the questions asked, as the composer does with its prompts. `idx` -1 is the
+ *  draft; returns the new index, or null when the key is not the history's (the caret moves). */
+export function recallStep(count: number, idx: number, dir: -1 | 1): number | null {
+    if (dir === -1) {
+        return count === 0 ? null : idx === -1 ? count - 1 : Math.max(idx - 1, 0);
+    }
+    return idx === -1 ? null : idx < count - 1 ? idx + 1 : -1;
 }
 
 /** Which drawer tabs show and which is active. The Agents tab stays while it is the one chosen

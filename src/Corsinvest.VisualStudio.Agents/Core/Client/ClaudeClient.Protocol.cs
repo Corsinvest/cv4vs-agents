@@ -46,7 +46,12 @@ internal sealed partial class ClaudeClient
     /// flat into the `request` envelope alongside the mandatory `subtype`.
     /// </summary>
     private Task<JObject> SendControlRequestAsync(string subtype, object extra, TimeSpan? timeout = null)
+        => SendControlRequestAsync(subtype, extra, timeout, out _);
+
+    /// <summary>As above, also handing back the request_id, for a control_cancel_request later.</summary>
+    private Task<JObject> SendControlRequestAsync(string subtype, object extra, TimeSpan? timeout, out string requestId)
     {
+        requestId = null;
         // One read of the field, then work off the local: a respawn between the check and the
         // write would otherwise register the pending request against one transport and send it
         // down another, leaving the caller to wait out the timeout for an answer nobody heard.
@@ -54,6 +59,7 @@ internal sealed partial class ClaudeClient
         if (!transport.IsRunning) { return Task.FromException<JObject>(new InvalidOperationException("CLI not running")); }
 
         var id = NextRequestId();
+        requestId = id;
         var tcs = new TaskCompletionSource<JObject>();
         _pending[id] = tcs;
 

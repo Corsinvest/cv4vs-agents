@@ -6,6 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     acceptsAnswer,
+    recallStep,
+    sideDurationMs,
+    stoppedItem,
     appendQuote,
     drawerTabState,
     EMPTY_SIDE,
@@ -37,7 +40,7 @@ test('historyOf sends back only the answered questions, in order', () => {
 });
 
 test('acceptsAnswer only for the question still pending', () => {
-    const pending = { ...EMPTY_SIDE, pending: { id: 'a', question: 'x' } };
+    const pending = { ...EMPTY_SIDE, pending: { id: 'a', question: 'x', askedAt: 0 } };
     assert.equal(acceptsAnswer(pending, 'a'), true);
     assert.equal(acceptsAnswer(pending, 'b'), false);
     assert.equal(acceptsAnswer(EMPTY_SIDE, 'a'), false);
@@ -91,4 +94,32 @@ test('drawerTabState: the Agents tab stays while chosen, and the shown tab never
     assert.deepEqual(drawerTabState(true, true, 'btw'), { agentsVisible: true, active: 'btw' });
     // The Side question chosen but gone (cleared): back to Agents.
     assert.deepEqual(drawerTabState(true, false, 'btw'), { agentsVisible: true, active: 'agents' });
+});
+
+test('sideDurationMs is the time from the question to its answer', () => {
+    assert.equal(
+        sideDurationMs({ id: 'i', question: 'q', kind: 'answer', askedAt: 1000, at: 4200 }),
+        3200,
+    );
+    assert.equal(sideDurationMs({ id: 'i', question: 'q', kind: 'answer', at: 4200 }), 0);
+});
+
+test('stoppedItem keeps the question and when it was asked, marked cancelled', () => {
+    assert.deepEqual(stoppedItem({ id: 'a', question: 'x', askedAt: 10 }, 50), {
+        id: 'a',
+        question: 'x',
+        kind: 'cancelled',
+        askedAt: 10,
+        at: 50,
+    });
+});
+
+test('recallStep walks the questions like the composer history', () => {
+    assert.equal(recallStep(0, -1, -1), null, 'nothing to recall');
+    assert.equal(recallStep(3, -1, -1), 2, 'first up: newest');
+    assert.equal(recallStep(3, 2, -1), 1);
+    assert.equal(recallStep(3, 0, -1), 0, 'oldest: stays, key swallowed');
+    assert.equal(recallStep(3, -1, 1), null, 'down while not recalling: the caret moves');
+    assert.equal(recallStep(3, 1, 1), 2);
+    assert.equal(recallStep(3, 2, 1), -1, 'past the newest: back to the draft');
 });

@@ -144,7 +144,7 @@ internal sealed partial class WebViewMessageHandler
         ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
         {
             // AskSideQuestionAsync never throws: a failure comes back as Error.
-            var response = await client.AskSideQuestionAsync(req?.Question ?? "", req?.History ?? []);
+            var response = await client.AskSideQuestionAsync(req?.Id ?? "", req?.Question ?? "", req?.History ?? []);
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             bridge.SendResponse(BridgeMessages.ToWebView.Cli.SideQuestionResult, reqId, response);
         }).FileAndForget(nameof(WebViewMessageHandler));

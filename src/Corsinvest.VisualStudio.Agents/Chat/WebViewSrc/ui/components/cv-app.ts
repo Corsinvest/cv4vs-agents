@@ -129,6 +129,7 @@ import {
     EMPTY_SIDE,
     historyOf,
     rejectionItem,
+    stoppedItem,
     type SideItem,
     type SideQuestionState,
 } from '../../core/side-question';
@@ -2085,31 +2086,27 @@ export class CvApp extends LitElement {
 
     private async _askSide(question: string): Promise<void> {
         const side = appState.sideQuestion;
-        // A new question supersedes the one still waiting, as in VS Code: its answer is dropped.
+        // A new question supersedes the one still waiting, as in VS Code: the CLI stops it.
+        if (side.pending) {
+            this._cancelSide(side.pending.id);
+        }
         const thread: SideItem[] = side.pending
-            ? [
-                  ...side.thread,
-                  {
-                      id: side.pending.id,
-                      question: side.pending.question,
-                      kind: 'cancelled',
-                      at: Date.now(),
-                  },
-              ]
+            ? [...side.thread, stoppedItem(side.pending, Date.now())]
             : [...side.thread];
         const id = crypto.randomUUID();
-        this._setSide({ thread, pending: { id, question }, shown: true });
+        const askedAt = Date.now();
+        this._setSide({ thread, pending: { id, question, askedAt }, shown: true });
         let item: SideItem;
         try {
             // Past the host's own five minutes, so a slow answer ends in its timeout error and not
             // in the bridge's default 30 s, which would drop an answer still on its way.
             const r = await bridge.sendRequest(
                 SideQuestionReq,
-                { question, history: historyOf(thread) },
+                { id, question, history: historyOf(thread) },
                 SIDE_QUESTION_TIMEOUT_MS,
             );
             item = r.error
-                ? { id, question, kind: 'error', error: r.error, at: Date.now() }
+                ? { id, question, kind: 'error', error: r.error, askedAt, at: Date.now() }
                 : {
                       id,
                       question,
@@ -2118,10 +2115,14 @@ export class CvApp extends LitElement {
                           r.response ??
                           '(No answer for this side question. Try again, or ask in the main conversation.)',
                       fallbackNotice: r.fallbackNotice ?? undefined,
+                      askedAt,
                       at: Date.now(),
                   };
         } catch (err) {
-            item = rejectionItem(id, question, err instanceof Error ? err.message : '', Date.now());
+            item = {
+                ...rejectionItem(id, question, err instanceof Error ? err.message : '', Date.now()),
+                askedAt,
+            };
         }
         if (!acceptsAnswer(appState.sideQuestion, id)) {
             return;
@@ -2143,7 +2144,25 @@ export class CvApp extends LitElement {
         void this._askSide(e.detail.question);
     };
 
+    private _cancelSide(id: string): void {
+        bridge.sendNotification(Msg.fromWebView.cli.cancelSideQuestion, { id });
+    }
+
+    /** Stop: the question stays in the thread, marked cancelled, and the CLI drops it. */
+    private _onSideStop = (): void => {
+        const { pending, thread } = appState.sideQuestion;
+        if (!pending) {
+            return;
+        }
+        this._cancelSide(pending.id);
+        this._setSide({ thread: [...thread, stoppedItem(pending, Date.now())], pending: null });
+    };
+
     private _onSideClear = (): void => {
+        const pending = appState.sideQuestion.pending;
+        if (pending) {
+            this._cancelSide(pending.id);
+        }
         this._setSide({ thread: [], pending: null, unread: false, shown: false });
         this._drawerTab = 'agents';
         if (!this._hasAgentsTab()) {
@@ -2464,7 +2483,7 @@ export class CvApp extends LitElement {
         if (side.shown) {
             tabs.push({
                 id: 'btw',
-                label: 'Side question',
+                label: 'Aside',
                 dot: side.unread,
                 content: html`<cv-side-question
                     .state=${side}
@@ -3200,6 +3219,7 @@ export class CvApp extends LitElement {
                 @toggle=${this._onAgentsDrawerToggle}
                 @drawer-tab-change=${this._onDrawerTabChange}
                 @side-send=${this._onSideSend}
+                @side-stop=${this._onSideStop}
             ></cv-side-drawer>
         `;
     }

@@ -24,6 +24,7 @@ export const Msg = {
             stop: 'stop_cli',
             cancelPrompt: 'cancel_cli_prompt',
             sideQuestion: 'ask_side_question',
+            cancelSideQuestion: 'cancel_side_question',
             setModel: 'set_cli_model',
             setRemoteControl: 'set_remote_control',
             setRemoteControlAtStartup: 'set_remote_control_at_startup',

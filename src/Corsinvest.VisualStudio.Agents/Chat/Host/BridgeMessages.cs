@@ -59,6 +59,8 @@ internal static class BridgeMessages
             /// <summary>A side question (/btw), answered from the session's context without
             /// interrupting the turn. A request: the answer is side_question_result.</summary>
             public const string SideQuestion = "ask_side_question";
+            /// <summary>Stop a side question still waiting: the CLI drops it. A notification.</summary>
+            public const string CancelSideQuestion = "cancel_side_question";
             public const string SetModel = "set_cli_model";
             public const string SetRemoteControl = "set_remote_control";
             /// <summary>remoteControlAtStartup in this profile's settings.json. A request: the write

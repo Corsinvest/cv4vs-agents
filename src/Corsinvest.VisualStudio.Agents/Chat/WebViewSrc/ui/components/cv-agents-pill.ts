@@ -90,7 +90,7 @@ export class CvAgentsPill extends LitElement {
         const news = unread ? ', a side answer to read' : '';
         const onlySide = working + finished + shells === 0;
         const tip = onlySide
-            ? `Side question${news} · Click to open`
+            ? `Aside: a side question${news} · Click to open`
             : `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished${tasks}${news} · Click to open`;
         return html`
             <fluent-button
@@ -107,7 +107,7 @@ export class CvAgentsPill extends LitElement {
                               ><span class="dot"></span>${state.count}
                               ${state.count === 1 ? state.noun : `${state.noun}s`}</span
                           >`
-                        : html`<span class="idle">${onlySide ? 'Side question' : 'Agents'}</span>`
+                        : html`<span class="idle">${onlySide ? 'Aside' : 'Agents'}</span>`
                 }${unread ? html`<span class="unread"></span>` : nothing}
             </fluent-button>
         `;

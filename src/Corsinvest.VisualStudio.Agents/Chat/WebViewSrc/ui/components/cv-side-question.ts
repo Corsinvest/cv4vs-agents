@@ -7,9 +7,18 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import ChevronDown16Regular from '@fluentui/svg-icons/icons/chevron_down_16_regular.svg';
+import Send16Filled from '@fluentui/svg-icons/icons/send_16_filled.svg';
+import Stop16Filled from '@fluentui/svg-icons/icons/stop_16_filled.svg';
+import { renderActionsRow } from '../helpers/actions-row';
 import './cv-message';
 import './cv-spinner';
-import { EMPTY_SIDE, type SideItem, type SideQuestionState } from '../../core/side-question';
+import {
+    EMPTY_SIDE,
+    recallStep,
+    sideDurationMs,
+    type SideItem,
+    type SideQuestionState,
+} from '../../core/side-question';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
 
@@ -120,15 +129,73 @@ export class CvSideQuestion extends LitElement {
     private _send = (): void => {
         const question = this._input?.value.trim() ?? '';
         if (question) {
+            this._recallIdx = -1;
             this._emit('side-send', { question });
         }
     };
 
+    // ↑/↓ recall: -1 is the draft, which _recallDraft keeps while an older question is shown.
+    private _recallIdx = -1;
+    private _recallDraft = '';
+
     private _onInput = (e: Event): void => {
+        this._recallIdx = -1;
         appState.sideQuestionDraft = (e.target as HTMLTextAreaElement).value;
     };
 
+    /** Same rule as the composer: the key goes to the history only when the caret did not move,
+     *  that is from the first line (↑) or the last one (↓), so a multi-line draft still navigates. */
+    private _recallOnArrow(dir: -1 | 1): void {
+        const ta = this._input;
+        if (!ta || ta.selectionStart !== ta.selectionEnd) {
+            return;
+        }
+        const before = ta.selectionStart;
+        // A macrotask, to read the caret after the key's default action has moved it.
+        setTimeout(() => {
+            if (ta.selectionStart !== before) {
+                return;
+            }
+            const questions = this.state.thread.map((i) => i.question);
+            const next = recallStep(questions.length, this._recallIdx, dir);
+            if (next === null) {
+                return;
+            }
+            if (this._recallIdx === -1) {
+                this._recallDraft = ta.value;
+            }
+            this._recallIdx = next;
+            const text = next === -1 ? this._recallDraft : questions[next];
+            appState.sideQuestionDraft = text;
+            ta.value = text;
+            const caret = dir === -1 ? 0 : text.length;
+            ta.setSelectionRange(caret, caret);
+        }, 0);
+    }
+
+    private _stop = (): void => {
+        this.dispatchEvent(new CustomEvent('side-stop', { bubbles: true, composed: true }));
+    };
+
     private _onKeyDown = (e: KeyboardEvent): void => {
+        // Esc stops the question still waiting, as in the main composer; otherwise it is the
+        // drawer's to close.
+        if (e.key === 'Escape' && this.state.pending) {
+            e.preventDefault();
+            e.stopPropagation();
+            this._stop();
+            return;
+        }
+        if (
+            (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+            !e.shiftKey &&
+            !e.ctrlKey &&
+            !e.altKey &&
+            !e.metaKey
+        ) {
+            this._recallOnArrow(e.key === 'ArrowUp' ? -1 : 1);
+            return;
+        }
         if (e.key !== 'Enter' || e.isComposing) {
             return;
         }
@@ -150,23 +217,36 @@ export class CvSideQuestion extends LitElement {
                 : i.kind === 'cancelled'
                   ? 'Cancelled.'
                   : `Couldn't get an answer: ${i.error ?? 'unknown error'}`;
-        return html`<cv-message
-                msg-role="assistant"
-                .text=${text}
-                .timestamp=${i.at}
-                .isError=${failed}
-            ></cv-message>
+        // Same row as an answer in the chat (copy, read aloud, time, how long it took), revealed by
+        // the .cv-response container. Duration always: a side answer has no cost or tokens to
+        // gate behind the Options switch, and how long it took is what the user wants to know.
+        const ms = sideDurationMs(i);
+        return html`<div class="cv-response">
+            <cv-message msg-role="assistant" .text=${text} .isError=${failed}></cv-message>
             ${
                 i.fallbackNotice
                     ? html`<div class="cv-side-notice">${i.fallbackNotice}</div>`
                     : nothing
-            }`;
+            }
+            ${
+                failed
+                    ? nothing
+                    : renderActionsRow(
+                          text,
+                          i.at,
+                          '',
+                          true,
+                          ms > 0 ? { costUsd: 0, durationMs: ms, usage: null } : null,
+                      )
+            }
+        </div>`;
     }
 
     override render() {
         const { thread, pending } = this.state;
         const draft = appState.sideQuestionDraft;
         const empty = thread.length === 0 && !pending;
+        const busy = !!pending;
         return html`<div class="cv-side-thread" aria-live="polite" @scroll=${this._onScroll}>
                 ${
                     empty
@@ -179,12 +259,20 @@ export class CvSideQuestion extends LitElement {
                     thread,
                     (i) => i.id,
                     (i) =>
-                        html`<cv-message msg-role="user" .text=${i.question}></cv-message>
+                        html`<cv-message
+                                msg-role="user"
+                                .text=${i.question}
+                                .timestamp=${i.askedAt ?? 0}
+                            ></cv-message>
                             ${this._answer(i)}`,
                 )}
                 ${
                     pending
-                        ? html`<cv-message msg-role="user" .text=${pending.question}></cv-message>
+                        ? html`<cv-message
+                                  msg-role="user"
+                                  .text=${pending.question}
+                                  .timestamp=${pending.askedAt}
+                              ></cv-message>
                               <cv-spinner
                                   class="cv-side-pending"
                                   status="answering"
@@ -206,7 +294,7 @@ export class CvSideQuestion extends LitElement {
                     ${unsafeHTML(ChevronDown16Regular)}
                 </fluent-button>
             </div>
-            <div class="cv-side-composer">
+            <div class="cv-side-composer" data-tip-above>
                 <textarea
                     class="cv-side-input"
                     rows="2"
@@ -216,16 +304,19 @@ export class CvSideQuestion extends LitElement {
                     @input=${this._onInput}
                     @keydown=${this._onKeyDown}
                 ></textarea>
-                <button
-                    class="cv-icon-btn"
-                    type="button"
-                    data-tip="Send side question"
-                    aria-label="Send side question"
-                    ?disabled=${!draft.trim()}
-                    @click=${this._send}
+                <fluent-button
+                    class="cv-side-send ${busy ? 'is-busy' : ''}"
+                    aria-label=${busy ? 'Stop' : 'Send side question'}
+                    data-tip=${busy ? 'Stop: Esc' : `Send: ${this.ctrlEnterToSend ? 'Ctrl+Enter' : 'Enter'}`}
+                    appearance="primary"
+                    shape="rounded"
+                    size="small"
+                    icon-only
+                    ?disabled=${!busy && !draft.trim()}
+                    @click=${busy ? this._stop : this._send}
                 >
-                    <span class="cv-icon cv-icon-send"></span>
-                </button>
+                    ${unsafeHTML(busy ? Stop16Filled : Send16Filled)}
+                </fluent-button>
             </div>`;
     }
 }

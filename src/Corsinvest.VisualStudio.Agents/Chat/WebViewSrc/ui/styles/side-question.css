@@ -68,6 +68,20 @@ cv-side-question {
 .cv-side-composer:focus-within {
     border-color: var(--colorCompoundBrandStroke);
 }
+/* Same metrics as the main composer's #send, so the two read as one button. */
+.cv-side-send {
+    padding: 3px;
+    min-width: 0;
+}
+/* Waiting = "Stop", red like the main composer's. */
+.cv-side-send.is-busy {
+    background: var(--colorPaletteRedBackground3);
+    border-color: var(--colorPaletteRedBackground3);
+}
+.cv-side-send.is-busy:hover {
+    background: var(--colorPaletteRedForeground1);
+    border-color: var(--colorPaletteRedForeground1);
+}
 .cv-side-input {
     flex: 1;
     min-width: 0;

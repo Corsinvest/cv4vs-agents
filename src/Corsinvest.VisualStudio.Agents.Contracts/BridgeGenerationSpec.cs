@@ -236,6 +236,7 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<CancelPromptRequest>();
         AddInterface<SideQuestionHistoryItem>();
         AddInterface<SideQuestionRequest>();
+        AddInterface<CancelSideQuestionRequest>();
         // getHistory always sends sessionId → keep it required-nullable.
         AddInterface<GetHistoryRequest>().Member(x => nameof(x.SessionId)).Null();
         AddInterface<GetUsageRequest>();

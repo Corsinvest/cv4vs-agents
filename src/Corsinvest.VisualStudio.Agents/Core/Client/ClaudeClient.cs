@@ -698,21 +698,40 @@ internal sealed partial class ClaudeClient : IClaudeClient
     /// that is still waiting on the model.</summary>
     private static readonly TimeSpan SideQuestionTimeout = TimeSpan.FromMinutes(5);
 
-    public async Task<Contracts.SideQuestionResponse> AskSideQuestionAsync(string question, Contracts.SideQuestionHistoryItem[] history)
+    // WebView key -> request_id of the side questions still waiting, for control_cancel_request.
+    private readonly ConcurrentDictionary<string, string> _sideQuestions = new();
+
+    public async Task<Contracts.SideQuestionResponse> AskSideQuestionAsync(string key, string question, Contracts.SideQuestionHistoryItem[] history)
     {
         try
         {
             object args = history is { Length: > 0 }
                 ? new { question, history = history.Select(h => new { question = h.Question, response = h.Response }).ToArray() }
                 : new { question };
-            var resp = await SendControlRequestAsync(ClientMessages.ControlSubtype.SideQuestion, args, SideQuestionTimeout);
+            var task = SendControlRequestAsync(ClientMessages.ControlSubtype.SideQuestion, args, SideQuestionTimeout, out var requestId);
+            _sideQuestions[key] = requestId;
+            var resp = await task;
+            _sideQuestions.TryRemove(key, out _);
             return SideQuestionResult.FromControlResponse(resp);
         }
         catch (Exception ex)
         {
-            _log.Warn($"[client] side_question failed: {ex.Message}");
+            // Gone from the map: CancelSideQuestion took it, and the error is the CLI's answer to that.
+            if (_sideQuestions.TryRemove(key, out _))
+            {
+                _log.Warn($"[client] side_question failed: {ex.Message}");
+            }
             return new Contracts.SideQuestionResponse { Error = ex.Message };
         }
+    }
+
+    public void CancelSideQuestion(string key)
+    {
+        if (!_sideQuestions.TryRemove(key, out var requestId)) { return; }
+        var transport = _transport;
+        if (!transport.IsRunning) { return; }
+        _log.Debug(() => $"[client] side_question {requestId} cancelled");
+        transport.Write(new { type = ClientMessages.Type.ControlCancelRequest, request_id = requestId });
     }
 
     /// <summary>Fetches the current session's context-window breakdown (get_context_usage).

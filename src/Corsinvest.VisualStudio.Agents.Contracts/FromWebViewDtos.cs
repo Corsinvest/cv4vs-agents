@@ -165,8 +165,16 @@ public class SideQuestionHistoryItem
 /// <summary>A side question (/btw) for the running session (ask_side_question).</summary>
 public class SideQuestionRequest
 {
+    /// <summary>The WebView's own id for this question: cancel_side_question names it.</summary>
+    public string Id { get; set; }
     public string Question { get; set; }
     public SideQuestionHistoryItem[] History { get; set; }
+}
+
+/// <summary>Stop a side question still waiting for its answer (cancel_side_question).</summary>
+public class CancelSideQuestionRequest
+{
+    public string Id { get; set; }
 }
 
 /// <summary>Take one prompt back from the CLI's queue (cancel_cli_prompt).</summary>
