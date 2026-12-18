@@ -103,9 +103,32 @@ test('rows sort by start, ties by key', () => {
 });
 
 test('pillState is hidden with no rows, idle with only finished, active with the running count', () => {
-    assert.deepEqual(pillState({ working: 0, finished: 0 }), { kind: 'hidden' });
-    assert.deepEqual(pillState({ working: 0, finished: 3 }), { kind: 'idle' });
-    assert.deepEqual(pillState({ working: 2, finished: 3 }), { kind: 'active', count: 2 });
+    assert.deepEqual(pillState({ working: 0, finished: 0 }, 0), { kind: 'hidden' });
+    assert.deepEqual(pillState({ working: 0, finished: 3 }, 0), { kind: 'idle' });
+    assert.deepEqual(pillState({ working: 2, finished: 3 }, 0), {
+        kind: 'active',
+        count: 2,
+        noun: 'agent',
+    });
+});
+
+test('pillState: running shells with no agent at work show the pill as tasks', () => {
+    assert.deepEqual(pillState({ working: 0, finished: 0 }, 1), {
+        kind: 'active',
+        count: 1,
+        noun: 'task',
+    });
+    assert.deepEqual(pillState({ working: 0, finished: 3 }, 2), {
+        kind: 'active',
+        count: 2,
+        noun: 'task',
+    });
+    // Agents at work keep counting agents.
+    assert.deepEqual(pillState({ working: 1, finished: 0 }, 2), {
+        kind: 'active',
+        count: 1,
+        noun: 'agent',
+    });
 });
 
 test('agentCounts: running rows work, the rest finished', () => {
@@ -757,7 +780,7 @@ test('tree: finished agents most recent first, a running child under its finishe
     );
 });
 
-test('tree: running on top oldest first, then failed, then the rest by latest end', () => {
+test('tree: running on top oldest first, then the rest by latest end, failed or not', () => {
     const at = (m: number) => `2026-01-01T00:${String(m).padStart(2, '0')}:00Z`;
     const r = buildAgentRows(
         [
@@ -772,7 +795,7 @@ test('tree: running on top oldest first, then failed, then the rest by latest en
     );
     assert.deepEqual(
         r.map((x) => x.key),
-        ['tu-r1', 'tu-r2', 'tu-f', 'tu-d2', 'tu-d1'],
+        ['tu-r1', 'tu-r2', 'tu-d2', 'tu-d1', 'tu-f'],
     );
 });
 
@@ -840,7 +863,7 @@ const listKeys = (parts: ReturnType<typeof agentList>): string[] => [
     ...parts.done.rows.map((t) => t.row.key),
 ];
 
-test('agentList: no agents, two empty groups', () => {
+test('agentList: no agents, every group empty', () => {
     assert.deepEqual(listKeys(agentList([], new Map())), ['running:0', 'bg:0', 'done:0']);
 });
 
@@ -951,6 +974,20 @@ test('agentList: background agents get their own group, a running child decides 
         'q',
         'kq',
         'bg:4',
+    ]);
+});
+
+test('agentList: a group counts only its own kind of running agent', () => {
+    const tree = [
+        row('b', { running: true, background: true, startedAt: 1 }),
+        row('c', { depth: 1, parentKey: 'b', running: true, startedAt: 2 }),
+    ];
+    assert.deepEqual(listKeys(agentList(tree, new Map())), [
+        'running:0',
+        'bg:1',
+        'b',
+        'c',
+        'done:0',
     ]);
 });
 

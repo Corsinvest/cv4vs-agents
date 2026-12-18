@@ -9,7 +9,8 @@ import { StateSubscriptions } from '../../core/state-subscriptions';
 import { agentCounts, buildAgentRows, pillState } from '../../core/agents-panel';
 
 /**
- * Composer toolbar pill for the sub-agents of the session, live and past. Same button as the
+ * Composer toolbar pill for the sub-agents of the session, live and past, and its background
+ * shell commands. Same button as the
  * model trigger beside it; it only announces the drawer, which cv-app opens on the event.
  */
 @customElement('cv-agents-pill')
@@ -56,7 +57,7 @@ export class CvAgentsPill extends LitElement {
 
     constructor() {
         super();
-        this._subs.rerenderOn('pastSubagents', 'subagentTasks');
+        this._subs.rerenderOn('pastSubagents', 'subagentTasks', 'shellTaskCount');
     }
 
     private _onClick = (): void => {
@@ -67,12 +68,14 @@ export class CvAgentsPill extends LitElement {
 
     override render() {
         const counts = agentCounts(buildAgentRows(appState.subagentTasks, appState.pastSubagents));
-        const state = pillState(counts);
+        const shells = appState.shellTaskCount;
+        const state = pillState(counts, shells);
         if (state.kind === 'hidden') {
             return nothing;
         }
         const { working, finished } = counts;
-        const tip = `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished · Click to open`;
+        const tasks = shells > 0 ? `, ${shells} background ${shells === 1 ? 'task' : 'tasks'}` : '';
+        const tip = `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished${tasks} · Click to open`;
         return html`
             <fluent-button
                 class="trigger"
@@ -86,7 +89,7 @@ export class CvAgentsPill extends LitElement {
                     state.kind === 'active'
                         ? html`<span class="active"
                               ><span class="dot"></span>${state.count}
-                              ${state.count === 1 ? 'agent' : 'agents'}</span
+                              ${state.count === 1 ? state.noun : `${state.noun}s`}</span
                           >`
                         : html`<span class="idle">Agents</span>`
                 }

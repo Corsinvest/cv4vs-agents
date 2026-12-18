@@ -331,6 +331,8 @@ public partial class ChatPaneControl : PaneControlBase
     private bool _initialized;
     // task_id to the tool call that launched it, from task_started; per process.
     private readonly Dictionary<string, string> _taskToolUseIds = new(StringComparer.Ordinal);
+    // The last background task list sent, re-sent when a listed task's task_started arrives late.
+    private Contracts.BackgroundTaskDto[] _backgroundTasks = [];
     // The three axes of "what is this pane doing". Independent on purpose: a turn can end while
     // background agents keep running, and a permission can be pending while they do. Written only
     // through the properties below, so no caller has to remember to tell anyone.

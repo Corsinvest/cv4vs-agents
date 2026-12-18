@@ -139,6 +139,14 @@ export class CvAgentsPanel extends LitElement {
     private _resizeObs: ResizeObserver | null = null;
     private _dragStartX = 0;
     private _dragStartWidth = 0;
+    /** The last input was a key: only then may the resizer hold focus. */
+    private _keyboardNav = false;
+    private _onAnyKey = (): void => {
+        this._keyboardNav = true;
+    };
+    private _onAnyPointer = (): void => {
+        this._keyboardNav = false;
+    };
 
     constructor() {
         super();
@@ -172,15 +180,6 @@ export class CvAgentsPanel extends LitElement {
         window.removeEventListener('keydown', this._onAnyKey, true);
         window.removeEventListener('pointerdown', this._onAnyPointer, true);
     }
-
-    /** The last input was a key: only then may the resizer hold focus. */
-    private _keyboardNav = false;
-    private _onAnyKey = (): void => {
-        this._keyboardNav = true;
-    };
-    private _onAnyPointer = (): void => {
-        this._keyboardNav = false;
-    };
 
     /** The resizer is the drawer's first focusable element, so focus the user did not move there
      *  (the dialog's own focusing, a focused button going away) can land on it, and a script
@@ -604,10 +603,9 @@ export class CvAgentsPanel extends LitElement {
     }
 
     /** Opens the detail: the whole row is the target for the mouse, its `>` for the keyboard (a
-     *  row holding buttons cannot be a button itself). */
-    /** `group` sets the button slots: Running has Stop and Run in background, Background only
-     *  Stop, Done neither; a row without the button keeps its slot empty, so time and tokens
-     *  line up inside the group. */
+     *  row holding buttons cannot be a button itself). `group` sets the button slots: Running has
+     *  Stop and Run in background, Background only Stop, Done neither; a row without the button
+     *  keeps its slot empty, so time and tokens line up inside the group. */
     private _row(t: TreeRow, group: GroupKind) {
         const r = t.row;
         const desc = cleanDesc(r.description);

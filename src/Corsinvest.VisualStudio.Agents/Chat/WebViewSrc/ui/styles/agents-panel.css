@@ -199,8 +199,8 @@ cv-agents-panel[overlay] {
     color: var(--colorBrandForeground1);
 }
 
-/* The whole row opens the agent's detail (its `>` is the keyboard's way in). */
-/* The buttons sit in the middle of the two lines; the twisty and the dot stay on the name's line. */
+/* The whole row opens the agent's detail (its `>` is the keyboard's way in). The buttons sit in
+   the middle of the two lines; the twisty and the dot stay on the name's line. */
 .cv-agents-row {
     display: flex;
     align-items: center;

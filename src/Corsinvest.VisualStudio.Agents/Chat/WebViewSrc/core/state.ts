@@ -64,6 +64,8 @@ export interface AppState {
     initialized: boolean;
     // Active sub-agents, mirrored from cv-app's Map for cross-component access.
     subagentTasks: SubagentTask[];
+    // Background shell commands running, for the pill: they open the drawer as agents do.
+    shellTaskCount: number;
     // Uuids of messages sent while a turn was running and not read by the CLI yet. Mirrored from
     // pendingPrompts, which keeps the payloads themselves (text + attachments): cv-app needs only
     // the uuids, to fade a bubble the model does not have yet and draw it below the reply.
@@ -202,6 +204,7 @@ const _impl = new StoreImpl<AppState>({
     pendingPermission: null,
     initialized: false,
     subagentTasks: [],
+    shellTaskCount: 0,
     queuedUuids: [],
 
     currentSessionId: null,

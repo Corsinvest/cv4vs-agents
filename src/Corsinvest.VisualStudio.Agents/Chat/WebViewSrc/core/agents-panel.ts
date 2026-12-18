@@ -190,16 +190,13 @@ export function buildAgentRows(live: SubagentTask[], past: SubagentSummaryDto[])
     return out;
 }
 
-/** VS Code's agent map order: running first, oldest start on top; then failed, then the rest,
- *  each by the most recent end. */
+/** Running first, oldest start on top; then the rest by the most recent end, failed or not, as
+ *  `agentList` orders the branches. */
 function listOrder(a: AgentRow, b: AgentRow): number {
-    const group = (r: AgentRow) => (r.running ? 0 : r.outcome === 'failed' ? 1 : 2);
-    const ga = group(a);
-    const gb = group(b);
-    if (ga !== gb) {
-        return ga - gb;
+    if (a.running !== b.running) {
+        return a.running ? -1 : 1;
     }
-    if (ga === 0) {
+    if (a.running) {
         return startOf(a) - startOf(b) || cmpKey(a, b);
     }
     return (b.endedAt ?? startOf(b)) - (a.endedAt ?? startOf(a)) || cmpKey(a, b);
@@ -210,14 +207,24 @@ export function agentCounts(rows: readonly AgentRow[]): { working: number; finis
     return { working, finished: rows.length - working };
 }
 
-export type PillState = { kind: 'hidden' } | { kind: 'idle' } | { kind: 'active'; count: number };
+export type PillState =
+    | { kind: 'hidden' }
+    | { kind: 'idle' }
+    | { kind: 'active'; count: number; noun: 'agent' | 'task' };
 
-export function pillState(counts: { working: number; finished: number }): PillState {
+/** `shells` is the running background shell commands: with no agent at work they are what the
+ *  pill counts, since it is the only way into the drawer that lists them. */
+export function pillState(
+    counts: { working: number; finished: number },
+    shells: number,
+): PillState {
     return counts.working > 0
-        ? { kind: 'active', count: counts.working }
-        : counts.finished > 0
-          ? { kind: 'idle' }
-          : { kind: 'hidden' };
+        ? { kind: 'active', count: counts.working, noun: 'agent' }
+        : shells > 0
+          ? { kind: 'active', count: shells, noun: 'task' }
+          : counts.finished > 0
+            ? { kind: 'idle' }
+            : { kind: 'hidden' };
 }
 
 /** One level of the detail stack, as the drawer knows it: the agentId reads the file, the
@@ -622,7 +629,8 @@ export interface AgentGroup {
 }
 
 /** The drawer's list under the session row: foreground agents at work, background ones, then
- *  the rest. `count` is the running agents in the first two, every agent in the last. */
+ *  the rest. `count` is the running agents of the group's kind in the first two, every agent in
+ *  the last. */
 export interface AgentListParts {
     running: AgentGroup;
     background: AgentGroup;
@@ -659,13 +667,15 @@ export function agentList(
         (a, b) =>
             (b[0].endedAt ?? startOf(b[0])) - (a[0].endedAt ?? startOf(a[0])) || cmpKey(a[0], b[0]),
     );
-    const live = (group: AgentRow[][]): AgentGroup => ({
-        count: group.flat().filter((r) => r.running).length,
+    // A branch's other kind of agent is not counted: a foreground child under a background top
+    // is not running in the background.
+    const live = (group: AgentRow[][], background: boolean): AgentGroup => ({
+        count: group.flat().filter((r) => r.running && !!r.background === background).length,
         rows: visibleTree(group.flat(), overrides),
     });
     return {
-        running: live(fg),
-        background: live(bg),
+        running: live(fg, false),
+        background: live(bg, true),
         done: { count: over.flat().length, rows: visibleTree(over.flat(), overrides) },
     };
 }

@@ -767,6 +767,7 @@ export class CvApp extends LitElement {
                 this._subagentTasks = new Map();
                 this._backgroundTaskIds = new Set();
                 this._shellTasks = [];
+                appState.shellTaskCount = 0;
                 appState.subagentTasks = [];
                 // The CLI's advisories are about the session that just went away ("session model
                 // could not be restored"), so they'd read as stale against the new one. The dead-CLI
@@ -1173,7 +1174,7 @@ export class CvApp extends LitElement {
                 (d) => {
                     // The authoritative set, so it is applied to every tracked task rather than
                     // merged: one that drops off the list is no longer in the background, and one
-                    // never seen here never was. Ids only: the row's own figures stay untouched.
+                    // never seen here never was. An agent's own figures stay untouched.
                     const ids = new Set(d?.taskIds ?? []);
                     // Kept for the tasks that have not arrived yet: this message beats
                     // subagent_started to the WebView, so the set has to outlive the call.
@@ -1182,6 +1183,7 @@ export class CvApp extends LitElement {
                         const command = this._transcript.findTool(toolUseId)?.data.input?.command;
                         return typeof command === 'string' ? command : undefined;
                     });
+                    appState.shellTaskCount = this._shellTasks.length;
                     let changed = false;
                     const m = new Map(this._subagentTasks);
                     for (const [id, t] of m) {
