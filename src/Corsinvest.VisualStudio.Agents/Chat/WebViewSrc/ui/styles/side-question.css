@@ -1,0 +1,50 @@
+/*
+ * SPDX-FileCopyrightText: Copyright Corsinvest Srl
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* The Side question tab of the drawer (cv-side-question, light DOM): the thread scrolls, the
+ * composer stays at the bottom. */
+cv-side-question {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+.cv-side-thread {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 8px 12px;
+    font-size: var(--fontSizeBase200);
+}
+.cv-side-pending,
+.cv-side-notice {
+    padding: 4px 4px 8px;
+    color: var(--colorNeutralForeground3);
+}
+.cv-side-composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    margin: 0 8px 8px;
+    padding: 6px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground1);
+}
+.cv-side-composer:focus-within {
+    border-color: var(--colorCompoundBrandStroke);
+}
+.cv-side-input {
+    flex: 1;
+    min-width: 0;
+    max-height: 160px;
+    resize: none;
+    field-sizing: content;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+}

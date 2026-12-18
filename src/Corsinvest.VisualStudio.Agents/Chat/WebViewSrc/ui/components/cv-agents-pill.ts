@@ -41,6 +41,15 @@ export class CvAgentsPill extends LitElement {
             background: currentColor;
             animation: pulse 1.4s ease-in-out infinite;
         }
+        /* A side answer nobody has seen yet: still, so it does not read as work going on. */
+        .unread {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            margin-inline-start: 6px;
+            border-radius: 50%;
+            background: var(--colorBrandForeground1);
+        }
         @keyframes pulse {
             50% {
                 opacity: 0.3;
@@ -75,7 +84,9 @@ export class CvAgentsPill extends LitElement {
         }
         const { working, finished } = counts;
         const tasks = shells > 0 ? `, ${shells} background ${shells === 1 ? 'task' : 'tasks'}` : '';
-        const tip = `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished${tasks} · Click to open`;
+        const unread = appState.sideQuestion.unread;
+        const news = unread ? ', a side answer to read' : '';
+        const tip = `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished${tasks}${news} · Click to open`;
         return html`
             <fluent-button
                 class="trigger"
@@ -92,7 +103,7 @@ export class CvAgentsPill extends LitElement {
                               ${state.count === 1 ? state.noun : `${state.noun}s`}</span
                           >`
                         : html`<span class="idle">Agents</span>`
-                }
+                }${unread ? html`<span class="unread"></span>` : nothing}
             </fluent-button>
         `;
     }
