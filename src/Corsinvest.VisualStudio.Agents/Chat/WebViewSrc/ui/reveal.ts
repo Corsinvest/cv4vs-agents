@@ -83,7 +83,7 @@ function showCopy(next: CopyBlock | null): void {
 }
 
 /** The boxes whose :hover and :focus-within reveal a row in chat.css. */
-const BOX = 'cv-message, .cv-response, .cv-children';
+const BOX = 'cv-message, .cv-response';
 
 type Reveal = () => unknown;
 type RevealRow = HTMLElement & { reveal?: Reveal };
@@ -93,8 +93,8 @@ let focusBoxes: Element[] = [];
 /** The rows filled right now, with the function each was last filled from. */
 const shown = new Map<RevealRow, Reveal | undefined>();
 
-/** Every box on the path, innermost first: a sub-agent's children sit in a response, and both
- *  rows show, as both :hover rules match. */
+/** Every box on the path, innermost first: a message sits in a response, and both rows show,
+ *  as both :hover rules match. */
 function boxesOf(path: Path): Element[] {
     return path.filter((n): n is Element => n instanceof Element && n.matches(BOX));
 }

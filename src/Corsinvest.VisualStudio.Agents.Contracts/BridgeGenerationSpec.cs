@@ -60,6 +60,7 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<SubagentUpdatedNotification>()
             .Member(x => nameof(x.Status)).Null()
             .Member(x => nameof(x.Description)).Null();
+        AddInterface<BackgroundTaskDto>().Member(x => nameof(x.ToolUseId)).Null();
         AddInterface<BackgroundTasksNotification>();
         AddInterface<CompactedNotification>();
         AddInterface<StatusNotification>();
@@ -83,6 +84,8 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<PromptsGoneNotification>();
         AddInterface<NoticeNotification>();
         AddInterface<ModelChangedNotification>();
+        AddInterface<ClearedNotification>();
+        AddInterface<SessionTitleNotification>().Member(x => nameof(x.Title)).Null();
         AddInterface<PermissionModeChangedNotification>();
         AddInterface<SetComposerNotification>().Member(x => nameof(x.Mentions)).Null();
         AddInterface<ComposerMention>()
@@ -129,6 +132,8 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<GetHistoryResponse>().Member(x => nameof(x.SessionId)).Null();
         AddInterface<HistoryLoadedNotification>().Member(x => nameof(x.SessionId)).Null();
         AddInterface<GetSubagentResponse>();
+        AddInterface<SubagentSummaryDto>().Member(x => nameof(x.ParentAgentId)).Null();
+        AddInterface<ListSubagentsResponse>();
         AddInterface<GetCompactSummaryResponse>();
         AddInterface<SpinnerVerbsConfigDto>();
         AddInterface<InitConfigDto>();
@@ -217,6 +222,7 @@ public class BridgeGenerationSpec : GenerationSpec
         // sessionId is OMITTED by the WebView on these (the handler falls back to the current
         // session) → optional `?`, not `| null`, so the call sites don't have to pass null.
         AddInterface<GetSubagentRequest>().Member(x => nameof(x.SessionId)).Optional();
+        AddInterface<ListSubagentsRequest>().Member(x => nameof(x.SessionId)).Optional();
         AddInterface<GetImageRequest>().Member(x => nameof(x.SessionId)).Optional();
         AddInterface<GetCompactSummaryRequest>().Member(x => nameof(x.SessionId)).Optional();
         AddInterface<SubagentCancelNotification>();

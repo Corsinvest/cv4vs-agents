@@ -9,7 +9,6 @@
 // No renderer imports bridge/state: only CvToolRow does.
 
 import type { PatchHunkDto } from '../../core/generated/PatchHunkDto';
-import type { TemplateResult, nothing } from 'lit';
 import type {
     ToolStatus,
     ToolUseData,
@@ -29,21 +28,17 @@ export interface ToolRowState {
     readonly extras?: ToolResultExtrasDto | null;
     readonly elapsedSec: number;
     readonly expanded: boolean;
-    /** The sub-agent this row SPAWNED (Agent tool only): the transcript to fetch on expand. */
+    /** The sub-agent this row SPAWNED (Agent tool only): the transcript the drawer opens. */
     readonly agentId: string;
     /** The transcript this row LIVES in, routes open-output to that agent-<id>.jsonl.
      *  Empty in the main session. */
     readonly containerAgentId: string;
-    /** How many nested children this row holds (Agent tool today). 0 for a normal tool. */
-    readonly childCount: number;
+    /** Name of the last tool among the row's nested steps (Agent tool), '' when none. */
+    readonly lastChildTool: string;
     clipsOutput: boolean;
     toggleExpanded(): void;
-    /** Nested child rows/messages (Agent tool's transcript), or nothing. Generic:
-     *  any tool with nested children can return them here. */
-    renderChildren(): TemplateResult | typeof nothing;
-    /** Actions that depend on the component's Lit state (sub-agent copy + show-all).
-     *  Default nothing; the Agent uses it. Composed by the renderer's renderHeaderActions. */
-    componentHeaderActions(): TemplateResult | typeof nothing;
+    /** Agent tool: ask whoever shows this transcript to open the agent it launched. */
+    openAgent(): void;
 }
 
 // What a renderer sees: everything the component provides (ToolRowState) plus the tool-scoped data
@@ -76,4 +71,6 @@ export interface ToolHost extends ToolRowState {
     openPlan(): void;
     /** Open this tool's full error output in VS (resolved by toolUseId). */
     openError(): void;
+    /** Agent tool: move the running foreground agent `toolUseId` to the background. */
+    detachAgent(toolUseId: string): void;
 }

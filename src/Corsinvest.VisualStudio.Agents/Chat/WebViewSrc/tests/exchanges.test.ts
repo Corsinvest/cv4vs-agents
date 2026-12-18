@@ -106,7 +106,7 @@ const tool = (id: number, name: string): UiToolEntry => ({
     elapsedSec: 0,
 });
 
-test('hidden tool calls take the work in between: commands, reads, searches, MCP, sub-agents', () => {
+test('hidden tool calls take the work in between: commands, reads, searches, MCP', () => {
     const work = [
         'Bash',
         'PowerShell',
@@ -114,7 +114,6 @@ test('hidden tool calls take the work in between: commands, reads, searches, MCP
         'Read',
         'Edit',
         'mcp__vs__build_solution',
-        'Agent',
         'TaskList',
     ];
     for (const name of work) {
@@ -122,8 +121,9 @@ test('hidden tool calls take the work in between: commands, reads, searches, MCP
     }
 });
 
-test('what the user took part in stays: answers, plans, the task list, messages to them', () => {
+test('what the user took part in stays: answers, plans, the task list, messages, sub-agents', () => {
     const kept = [
+        'Agent',
         'AskUserQuestion',
         'ExitPlanMode',
         'TodoWrite',

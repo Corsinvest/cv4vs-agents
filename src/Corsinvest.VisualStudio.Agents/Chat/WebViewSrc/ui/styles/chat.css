@@ -3,6 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
+/* The conversation's column of #app, beside the agents drawer. No position of its own: what
+ * positions against #app keeps doing so. */
+#chat-column {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
 #messages {
     flex: 1;
     overflow-y: auto;
@@ -370,28 +379,6 @@ body.sticky-user .cv-exchange > cv-message[msg-role="user"]:first-child {
 .cv-tool-actions-error:hover:active {
     color: var(--colorPaletteRedForeground1);
 }
-/* A tool row's nested children (Agent / Skill transcript today).
- * No rule down the side: the indent already says "these belong to the row above". */
-.cv-children {
-    margin-left: 16px;
-    padding-left: 8px;
-    margin-top: 2px;
-}
-/* Only the scrolling area is capped: the actions footer is a sibling below it (outside this box)
- * so Copy + timestamp stay visible without scrolling. Collapsed caps the last-3 view so one long
- * child (a big tool output) can't dominate; show-all is uncapped (the full transcript is the point). */
-.cv-children-scroll.cv-children-collapsed {
-    max-height: 320px;
-    overflow-y: auto;
-}
-.cv-children-more {
-    color: var(--colorNeutralForeground4);
-    font-size: var(--fontSizeBase300);
-    line-height: 1;
-    padding: 0 0 2px 2px;
-    cursor: default;
-    user-select: none;
-}
 .cv-tool-row-count-clickable {
     cursor: pointer;
 }
@@ -442,12 +429,25 @@ body.sticky-user .cv-exchange > cv-message[msg-role="user"]:first-child {
 .cv-tool-row-chev.expanded {
     transform: rotate(180deg);
 }
-/* Tool header actions (error / open-diff / sub-agent copy+expand), in flow on the row rather than
+/* Tool header actions (error / open-diff / open the agent in the drawer), in flow on the row rather than
  * an absolute overlay. Buttons are .trigger fluent-buttons; the tints below colour them. */
 .cv-tool-actions {
     display: inline-flex;
     align-items: center;
     gap: 2px;
+}
+/* The row is top-aligned and its first line is 18px; a 24px button would sit 3px low. */
+.cv-tool-row > .cv-tool-actions {
+    margin-block: -3px;
+}
+/* An Agent row's "Run in background", by opacity on hover and focus as the drawer's row actions:
+ * it keeps its room, so the row never shifts. */
+.cv-icon-btn.cv-agent-detach {
+    opacity: 0;
+}
+.cv-tool-row:hover .cv-agent-detach,
+.cv-tool-row:focus-within .cv-agent-detach {
+    opacity: 1;
 }
 .cv-tool-wrap {
     position: relative;
@@ -471,18 +471,6 @@ body.sticky-user .cv-exchange > cv-message[msg-role="user"]:first-child {
     overflow-y: auto;
     margin: 0;
     padding: 0;
-}
-/* Prose cell (Agent IN/OUT): .md brings the typography, this only caps the height so a long
-   report scrolls inside the row instead of pushing the nested rows off screen. The caps differ
-   because the two cells are read differently: IN is the prompt the user just wrote, OUT is the
-   answer they opened the row for. */
-.cv-tool-body-md {
-    font-size: var(--fontSizeBase200);
-    max-height: 220px;
-    overflow-y: auto;
-}
-.cv-tool-body-row-in .cv-tool-body-md {
-    max-height: 110px;
 }
 .cv-tool-body-error {
     margin-top: 4px;
@@ -711,11 +699,6 @@ cv-message[msg-role="user"] .cv-msg-actions {
 .cv-response:focus-within .cv-response-actions {
     opacity: 1;
 }
-/* Same row at the bottom of a sub-agent transcript: reveals on hovering the children box. */
-.cv-children:hover .cv-children-actions,
-.cv-children:focus-within .cv-children-actions {
-    opacity: 1;
-}
 /* Turn cost/tokens/duration, pushed to the far end of the actions row: what you can DO with the
  * answer stays on the left where the pointer already is, what the turn COST reads on the right. */
 /* The $ ↑ ↓ tok s markers: dimmed and light, they only say which number is which. */
@@ -857,6 +840,22 @@ cv-message[msg-role="user"] .cv-msg-actions {
 /* The finished Agent's totals, which take the running clock's place in the row: cv-elapsed carries
  * the same three properties on its own :host. */
 .cv-agent-time { margin-left: 4px; font-size: var(--fontSizeBase200); opacity: 0.7; }
+/* The compact Agent row stays one line: the drawer holds the rest. */
+.cv-tool-row-detail > .cv-agent-desc {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    word-break: normal;
+}
+/* What the agent is doing now, or the last tool it ran: muted, and the first thing to give way. */
+.cv-agent-last {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 40%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--colorNeutralForeground3);
+}
 /* A finished Agent's totals reveal on hover, unlike the running clock next to them: several
  * sub-agents in a row put near-identical figures one under the other, and read as a wall of
  * numbers you can't skip past. The running badge stays: it is the only sign the row is alive. */
@@ -868,3 +867,31 @@ cv-message[msg-role="user"] .cv-msg-actions {
 .cv-tool-wrap:hover .cv-agent-totals { opacity: 0.7; }
 /* The figures brighter and heavier than the units, as in the turn metrics under a response. */
 .cv-agent-totals .v { color: var(--colorNeutralForeground2); font-weight: 600; }
+
+/* "Show in chat" from the agents drawer: on our own element, never a fluent-* one. */
+cv-tool-row.cv-flash {
+    /* The element is inline by default, and an inline box does not draw a block's background. */
+    display: block;
+    border-radius: var(--borderRadiusMedium);
+    /* Three blinks: one fade was easy to miss after a long scroll. */
+    animation: cvFlash 0.6s ease-in-out 3;
+}
+@keyframes cvFlash {
+    0%,
+    45% {
+        background: color-mix(in srgb, var(--colorBrandBackground) 28%, transparent);
+        outline: 1px solid var(--colorBrandStroke1);
+    }
+    100% {
+        background: transparent;
+        outline: 1px solid transparent;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    /* No motion: the highlight stays for the same 1.8 s (the class is removed by timer). */
+    cv-tool-row.cv-flash {
+        animation: none;
+        background: color-mix(in srgb, var(--colorBrandBackground) 28%, transparent);
+        outline: 1px solid var(--colorBrandStroke1);
+    }
+}

@@ -25,7 +25,6 @@ import '../components/cv-diff-preview';
 import { cleanResult, previewText } from './tool-host';
 import { state as appState } from '../../core/state';
 import { countChanges } from '../../core/diff-stats';
-import { renderMarkdown } from '../../core/markdown';
 import { highlightCode } from '../../core/lang';
 import type { ToolHost } from './types';
 
@@ -59,9 +58,7 @@ export abstract class ToolRenderer {
     }
 
     /** Highlight language for the IN cell, '' for none.
-     *  Default: no colouring, most tool input being a JSON dump rather than a language.
-     *  Mutually exclusive with a markdown body: ioGrid renders prose before it ever reaches
-     *  the highlighter. */
+     *  Default: no colouring, most tool input being a JSON dump rather than a language. */
     highlightInputAs(): string {
         return '';
     }
@@ -123,28 +120,22 @@ export abstract class ToolRenderer {
      *  resting state. That is what lets a row which starts open be folded away: an OR would have
      *  let the resting state win every time, leaving the chevron toggling a value nothing reads.
      *
-     *  The resting state itself is the renderer's to decide, through the two hooks it already has:
-     *  `defaultCollapsed()` (Agent: closed whatever the options say) and `autoOpen()` (everything
-     *  else: errors, and the "Collapse tool results" option). */
+     *  The resting state itself is the renderer's to decide, through `autoOpen()`. */
     protected isOpen(): boolean {
-        const opensAtRest = !this.defaultCollapsed() && this.autoOpen();
-        return opensAtRest !== this.host.expanded;
+        return this.autoOpen() !== this.host.expanded;
     }
 
     /** Header + collapsible IN/OUT body (the common case). */
     protected rowStandard(): TemplateResult {
         const body = this.body();
-        // "Something to expand into": a body, or (Agent) live sub-agent children. Not gated on the
-        // pending status, so the Agent chevron appears while the sub-agent runs.
-        const expandable = this.hasExpandableContent();
+        const expandable = body !== null;
         return this.chrome({
             body,
             open: expandable && this.isOpen(),
             // No explicit onClick: chrome's rowClick falls back to toggleExpanded when there's a chevron.
             onClick: null,
             // A chevron wherever there is a body, open or shut: it toggles, so a row that starts
-            // open needs it to close as much as one that starts shut needs it to open. Gating it on
-            // "starts closed" was enough while Agent was the only such row.
+            // open needs it to close as much as one that starts shut needs it to open.
             chevron: expandable,
         });
     }
@@ -185,8 +176,8 @@ export abstract class ToolRenderer {
      *  file: the chevron stops propagation, so the two never fight. */
     protected rowDiff(): TemplateResult {
         const fp = String(this.host.input.file_path ?? this.host.input.path ?? '');
-        // diffBody(), not hasExpandableContent(): that one asks body(), which an Edit inherits from
-        // the base (the IN/OUT grid) and never renders: it would answer about a body that isn't there.
+        // diffBody(), not body(): an Edit inherits that from the base (the IN/OUT grid) and never
+        // renders it: it would answer about a body that isn't there.
         const body = this.diffBody();
         return this.chrome({
             body,
@@ -194,13 +185,6 @@ export abstract class ToolRenderer {
             onClick: () => this.host.openFileAtEdit(fp),
             chevron: body !== null,
         });
-    }
-
-    /** Whether the row has something to expand into (drives the chevron + row toggle). Default: a
-     *  non-empty body. Agent widens this to include its live sub-agent children, so the chevron
-     *  shows while the sub-agent runs, not only once it finishes. */
-    protected hasExpandableContent(): boolean {
-        return this.body() !== null;
     }
 
     /** Whether a standard body opens without a click: the "Collapse tool results" option, and
@@ -213,14 +197,6 @@ export abstract class ToolRenderer {
      *  wrong, which are the ones with the most rows to fold. */
     protected autoOpen(): boolean {
         return !appState.ui.collapseTools;
-    }
-
-    /** Whether this row starts collapsed, ignoring the preview auto-open setting.
-     *  Default: false; a tool row follows autoOpen (error/previews). A row that holds
-     *  a lot (Agent: a whole sub-agent transcript) overrides this to start closed and
-     *  keep its chevron visible at rest, so it clearly reads as expandable. */
-    protected defaultCollapsed(): boolean {
-        return false;
     }
 
     /** The row itself. The rowX helpers above are the shared shapes; a tool whose body is its
@@ -275,7 +251,6 @@ export abstract class ToolRenderer {
                     }
                 </div>
                 ${opts.open ? opts.body : nothing}
-                ${opts.open ? this.host.renderChildren() : nothing}
             </div>
         `;
     }
@@ -371,30 +346,21 @@ export abstract class ToolRenderer {
 
     /** The standard IN/OUT body: raw input (IN) + cleaned output (OUT), each a clickable cell
      *  (opens in VS) with an inline copy button. `showOut: false` renders IN only; `inLabel: ''`
-     *  drops the IN label; `markdown: true` is for cells holding prose instead of tool output. */
+     *  drops the IN label. */
     protected ioGrid(
         inText = '',
         opts: {
             showOut?: boolean;
             inLabel?: string;
-            markdown?: boolean;
             highlightInputAs?: string;
         } = {},
     ): TemplateResult {
-        const { showOut = true, inLabel = 'IN', markdown = false, highlightInputAs = '' } = opts;
+        const { showOut = true, inLabel = 'IN', highlightInputAs = '' } = opts;
         const outText = showOut ? this.outputText() : '';
         if (!inText && !outText) {
             return html`${nothing}`;
         }
-        // Markdown cells hold prose (an Agent's prompt and its report), so they render as rich
-        // text and in full: clipping a paragraph mid-sentence hides the answer, and the preview
-        // cap exists for tool output (logs, file dumps) where the first lines are enough.
         const cell = (t: string, clip: ClipMode, lang: string, extra = '') => {
-            if (markdown) {
-                return html`<div class="cv-tool-body-md md" @click=${this.onMarkdownClick}>
-                    ${unsafeHTML(renderMarkdown(t))}
-                </div>`;
-            }
             // 'never' bypasses previewText: its only whole-text exit is gated on `expanded`,
             // so no value of its `clip` flag can mean "uncapped while collapsed".
             const shown =

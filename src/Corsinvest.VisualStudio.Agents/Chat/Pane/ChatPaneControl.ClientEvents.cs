@@ -553,6 +553,22 @@ public partial class ChatPaneControl
             else if (subtype == ClientMessages.SystemSubtype.TaskStarted)
             {
                 var taskType = obj.Val("task_type", (string)null);
+                // Every type: background_tasks_changed names a task without the tool call that
+                // launched it, and a background shell's command is read from that call.
+                var startedId = obj.Val("task_id", "");
+                var startedTool = obj.Val("tool_use_id", (string)null);
+                if (!string.IsNullOrEmpty(startedId) && !string.IsNullOrEmpty(startedTool))
+                {
+                    _taskToolUseIds[startedId] = startedTool;
+                    // background_tasks_changed usually arrives first, so the list already went
+                    // out without this call: send it again, now that the command can be found.
+                    var late = Array.Find(_backgroundTasks, t => t.TaskId == startedId && string.IsNullOrEmpty(t.ToolUseId));
+                    if (late is not null)
+                    {
+                        late.ToolUseId = startedTool;
+                        SendBackgroundTasks();
+                    }
+                }
                 // Only local_agent tasks appear as sub-agent chips; other task types have no pane of
                 // their own to open.
                 if (taskType != "local_agent") { return; }
@@ -591,6 +607,11 @@ public partial class ChatPaneControl
                 // Sent whether or not either is present: a patch about a task we never saw start
                 // is dropped on the other side, which is cheaper than reasoning about it here.
                 var patch = obj["patch"] as JObject;
+                // A task can end with this patch alone, no task_notification to drop its entry.
+                if (patch?.Val("status", (string)null) is "completed" or "failed" or "killed" or "stopped")
+                {
+                    _taskToolUseIds.Remove(obj.Val("task_id", ""));
+                }
                 _bridge.Send(BridgeMessages.ToWebView.Chat.SubagentUpdated, new Contracts.SubagentUpdatedNotification
                 {
                     TaskId = obj.Val("task_id", ""),
@@ -600,6 +621,7 @@ public partial class ChatPaneControl
             }
             else if (subtype == ClientMessages.SystemSubtype.TaskNotification)
             {
+                _taskToolUseIds.Remove(obj.Val("task_id", ""));
                 _bridge.Send(BridgeMessages.ToWebView.Chat.SubagentEnded, new Contracts.SubagentEndedNotification
                 {
                     TaskId = obj.Val("task_id", ""),
@@ -662,17 +684,21 @@ public partial class ChatPaneControl
                 var tasks = obj["tasks"] as JArray;
                 HasBackgroundTasks = tasks != null && tasks.Count > 0;
 
-                // Forwarded as a set of ids, which is all it carries. task_updated's
-                // is_backgrounded covers only a foreground task being pushed down, and the agents
-                // the CLI launches asynchronously never make that transition: they are background
-                // from birth, so that flag never arrived and the chip filed them under the wrong
-                // heading. This list has them from the first moment.
-                _bridge.Send(BridgeMessages.ToWebView.Chat.BackgroundTasks, new Contracts.BackgroundTasksNotification
-                {
-                    TaskIds = tasks?.Select(t => t.Val("task_id", ""))
-                                    .Where(s => !string.IsNullOrEmpty(s))
-                                    .ToArray() ?? [],
-                });
+                // task_updated's is_backgrounded covers only a foreground task being pushed down,
+                // and the agents the CLI launches asynchronously never make that transition: they
+                // are background from birth. This list has them from the first moment.
+                _backgroundTasks = tasks?.OfType<JObject>()
+                                        .Select(t => new Contracts.BackgroundTaskDto
+                                        {
+                                            TaskId = t.Val("task_id", ""),
+                                            TaskType = t.Val("task_type", ""),
+                                            Description = t.Val("description", ""),
+                                            StartTime = t.Val("start_time", 0L),
+                                            ToolUseId = _taskToolUseIds.TryGetValue(t.Val("task_id", ""), out var tu) ? tu : null,
+                                        })
+                                        .Where(t => !string.IsNullOrEmpty(t.TaskId))
+                                        .ToArray() ?? [];
+                SendBackgroundTasks();
             }
             else if (subtype == ClientMessages.SystemSubtype.Informational)
             {
@@ -862,12 +888,20 @@ public partial class ChatPaneControl
             // CHANGES, so a leftover set would stand until the next task started. Also covers an
             // auto-restart, which reaches here without anyone having decided to respawn.
             AbandonTurnState();
-            _bridge.Send(BridgeMessages.ToWebView.Chat.BackgroundTasks,
-                         new Contracts.BackgroundTasksNotification());
+            _taskToolUseIds.Clear();
+            _backgroundTasks = [];
+            SendBackgroundTasks();
 
             // The banner only needs the "process is back up" signal to clear its error: it reads
             // no payload, so send a bare notification.
             _bridge.Send(BridgeMessages.ToWebView.Cli.Started, null);
+        });
+
+    private void SendBackgroundTasks()
+        => _bridge.Send(BridgeMessages.ToWebView.Chat.BackgroundTasks, new Contracts.BackgroundTasksNotification
+        {
+            TaskIds = [.. _backgroundTasks.Select(t => t.TaskId)],
+            Tasks = _backgroundTasks,
         });
 
     private void OnProcessExited(object sender, ProcessExitedEventArgs e)

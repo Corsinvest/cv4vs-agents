@@ -5,8 +5,9 @@ description: Writing and sending, the slash palette and every action in it, file
 
 The composer is the input area at the bottom of a Chat pane: the prompt, and under it a toolbar with
 everything that shapes the next turn. From left to right the toolbar holds **Add** (+), the
-microphone, the sub-agent and Remote Control chips while they have something to show, the
-editor-context chip, then the model button, the permission button and the context gauge.
+microphone, the [Agents pill](/cv4vs-agents/chat/sub-agents/) and the Remote Control chip while
+they have something to show, the editor-context chip, then the model button, the permission button
+and the context gauge.
 
 ## Writing and sending
 

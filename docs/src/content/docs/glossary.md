@@ -49,7 +49,7 @@ option is on. See [Thinking](/cv4vs-agents/chat/conversation/#thinking).
 A separate Claude that the main one starts for a piece of work, with its own context, reporting
 back when done. See [Sub-agents](/cv4vs-agents/chat/sub-agents/).
 
-![The row of a sub-agent that has finished, with its report](../../../images/chat/agent-row.png)
+![The row of a sub-agent that has finished, with the run's totals](../../../images/chat/agent-row.png)
 
 ## The chat pane
 

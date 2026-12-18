@@ -3,8 +3,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Transcript } from '../core/transcript.ts';
-import type { UiAssistantEntry, UiEntry, UiToolEntry, UiUserEntry } from '../core/types';
+import { Transcript, applyToolResult, closeOpenTools } from '../core/transcript.ts';
+import type {
+    ToolResultNotification,
+    UiAssistantEntry,
+    UiEntry,
+    UiToolEntry,
+    UiUserEntry,
+} from '../core/types';
 
 function userEntry(id: number, text = 't'): UiUserEntry {
     return { kind: 'text', id, role: 'user', text };
@@ -432,4 +438,57 @@ test('moveToEnd: a missing uuid or one already last touches nothing', () => {
     assert.equal(t.moveToEnd('never-seen'), false);
     assert.equal(t.moveToEnd('b'), false, 'already last');
     assert.equal(t.entries, before, 'no new array, Lit does not re-render');
+});
+
+// Replay of open tools, and a late live result
+
+function openTool(id: number, toolUseId: string): UiToolEntry {
+    return {
+        kind: 'tool',
+        id,
+        toolUseId,
+        data: { id: toolUseId, name: 'Bash', input: {} },
+        status: 'pending',
+        result: '',
+        fullLineCount: 0,
+        elapsedSec: 0,
+    };
+}
+
+test('closeOpenTools marks result-less tools interrupted in a finished replay', () => {
+    const top = [openTool(1, 'a')];
+    const nested = [openTool(2, 'b')];
+    closeOpenTools([top, nested], false);
+    assert.equal(top[0].status, 'error');
+    assert.equal(nested[0].status, 'error');
+});
+
+test('closeOpenTools leaves them pending in the file of an agent still running', () => {
+    const top = [openTool(1, 'a')];
+    const nested = [openTool(2, 'b')];
+    closeOpenTools([top, nested], true);
+    assert.equal(top[0].status, 'pending');
+    assert.equal(nested[0].status, 'pending');
+});
+
+test('a late live result turns a result-less error into done', () => {
+    const marked: UiToolEntry = { ...openTool(1, 'a'), status: 'error' };
+    const out = applyToolResult(marked, {
+        toolUseId: 'a',
+        result: 'ok',
+        isError: false,
+        fullLineCount: 1,
+    } as ToolResultNotification);
+    assert.equal(out.status, 'done');
+    assert.equal(out.result, 'ok');
+});
+
+test('a live error result stays an error', () => {
+    const out = applyToolResult(openTool(1, 'a'), {
+        toolUseId: 'a',
+        result: 'boom',
+        isError: true,
+        fullLineCount: 1,
+    } as ToolResultNotification);
+    assert.equal(out.status, 'error');
 });

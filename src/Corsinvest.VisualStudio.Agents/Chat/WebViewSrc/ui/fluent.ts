@@ -10,6 +10,7 @@ import '@fluentui/web-components/button.js';
 import '@fluentui/web-components/counter-badge.js';
 import '@fluentui/web-components/dialog.js';
 import '@fluentui/web-components/dialog-body.js';
+import '@fluentui/web-components/drawer.js';
 import '@fluentui/web-components/link.js';
 // Trial: the rewind dialog's second list. Both are needed together: an option outside a listbox
 // has no selection to belong to.

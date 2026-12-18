@@ -10,6 +10,7 @@ import { Msg } from './bridge-messages';
 import {
     GetImageReq,
     GetSubagentReq,
+    ListSubagentsReq,
     GetContextUsageReq,
     GetStatsReq,
     PluginListReq,
@@ -19,6 +20,7 @@ import {
 import type {
     GetImageResponse,
     GetSubagentResponse,
+    ListSubagentsResponse,
     OpenDocumentNotification,
     OpenAttachmentNotification,
     GetContextUsageResponse,
@@ -57,13 +59,16 @@ export function openAttachment(name: string, base64: string, mediaType: string):
     });
 }
 
-/** Request a sub-agent's full transcript on expand. Correlated by id; rejects on timeout /
- *  error-response. The caller applies the transcript (upsert children + expand) in the .then. */
-export function fetchSubagent(
-    agentId: string,
-    opts?: { preview?: boolean },
-): Promise<GetSubagentResponse> {
-    return bridge.sendRequest(GetSubagentReq, { agentId, preview: opts?.preview ?? false });
+/** Request a sub-agent's whole transcript, for the agents drawer's detail. Correlated by id;
+ *  rejects on timeout / error-response. The caller merges the steps under the Agent row. */
+export function fetchSubagent(agentId: string): Promise<GetSubagentResponse> {
+    return bridge.sendRequest(GetSubagentReq, { agentId });
+}
+
+/** Request the session's past sub-agents (read from disk by the host). Omitting the id asks
+ *  about the host's current session. Rejects on timeout / error-response. */
+export function fetchSubagentList(sessionId?: string): Promise<ListSubagentsResponse> {
+    return bridge.sendRequest(ListSubagentsReq, { sessionId });
 }
 
 /** Request a compaction summary on first expand (header arrives live/history; the summary

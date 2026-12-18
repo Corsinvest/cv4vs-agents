@@ -9,21 +9,14 @@ import ChevronDown16Regular from '@fluentui/svg-icons/icons/chevron_down_16_regu
 import './cv-remote-card';
 import { bridge } from '../../core/bridge';
 import { Msg } from '../../core/bridge-messages';
-import { fetchSubagent, fetchCompactSummary } from '../../core/lazy';
+import { fetchSubagent, fetchSubagentList, fetchCompactSummary } from '../../core/lazy';
+import { logger } from '../../core/logger';
 import { refreshCompactPoint } from '../../core/compact-point';
-import { Transcript } from '../../core/transcript';
+import { Transcript, applyToolResult, closeOpenTools } from '../../core/transcript';
 import { clearMarkdownCache } from '../../core/markdown';
-import {
-    buildGroups,
-    buildFoldRuns,
-    foldLabel,
-    foldLiveLabel,
-    isHiddenToolCall,
-    isPending,
-    pendingLast,
-    type FoldRun,
-} from '../../core/exchanges';
+import { buildGroups, isPending, pendingLast } from '../../core/exchanges';
 import { openRewindDialog } from '../../core/dialog-host';
+import { hasOpenDialog } from '../../core/dialog-focus';
 import { cleanMessageOnlyText, parseIdeContextTags } from '../../core/ide';
 import './cv-notice-stack';
 import type { CvNoticeStack } from './cv-notice-stack';
@@ -45,6 +38,32 @@ import './cv-lightbox';
 import './cv-permission-banner';
 import './cv-spinner';
 import './cv-tool-row';
+import {
+    layoutView,
+    renderEntry,
+    renderSteps,
+    type EntryContext,
+    type StepsContext,
+} from './cv-transcript';
+import './cv-agents-panel';
+import type { AgentDetail, CvAgentsPanel } from './cv-agents-panel';
+import type { AgentOpenDetail } from './cv-tool-row';
+import {
+    buildAgentRows,
+    DebouncedReads,
+    detailRefreshTargets,
+    detailStackDiff,
+    levelAttach,
+    mergeAgentSteps,
+    pageBackUntil,
+    replyTarget,
+    shellTaskRows,
+    topLevelToolId,
+    type AgentOutcome,
+    type AgentRef,
+    type AgentRow,
+    type ShellTaskRow,
+} from '../../core/agents-panel';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
 import type {
@@ -85,6 +104,9 @@ import type {
     NoticeNotification,
     CliExitedNotification,
     RemoteControlNotification,
+    SessionTitleNotification,
+    ClearedNotification,
+    AgentRunTotalsDto,
     ViewMode,
 } from '../../core/types';
 import { takeReplay } from '../../core/sent-prompts';
@@ -96,6 +118,14 @@ import { turnErrorLabel, turnErrorDetail, isUserAbort } from '../../core/turn-er
 import { parseLocalCommandOutput } from '../../core/slash-commands';
 
 let _entryIdSeq = 0;
+
+/** Upper bound on the history pages one "Show in chat" will pull in looking for a row. */
+const REVEAL_MAX_PAGES = 100;
+const REVEAL_SETTLE_TRIES = 100;
+/** Matches the cv-flash animation in chat.css. */
+const FLASH_MS = 1800;
+/** How long a revealed row is held in the middle of the list while the pages around it settle. */
+const PIN_MS = 3000;
 
 /** Notice key for the "CLI process exited" row, so a restart clears exactly that one. */
 const CLI_EXITED_KEY = 'cli-exited';
@@ -135,6 +165,9 @@ export class CvApp extends LitElement {
     /** Ids the CLI last reported as running in the background. Not @state: it decides what a task
      *  is created with, and the map above is what the view renders. */
     private _backgroundTaskIds = new Set<string>();
+    /** The background shell commands, for the drawer's last section. Built when the list comes:
+     *  the Bash call holding the command is in the transcript before its task starts. */
+    @state() private _shellTasks: ShellTaskRow[] = [];
     @state() private _isBusy = appState.isBusy;
     @state() private _status = appState.status;
     /** A permission/Ask prompt is awaiting the user → hide the "waiting" spinner
@@ -166,6 +199,44 @@ export class CvApp extends LitElement {
     @state() private _unseen = false;
     private _jumpRaf = 0;
     @query('#system-notices') private _systemNotices!: CvNoticeStack | null;
+    @query('cv-agents-panel') private _agentsPanel!: CvAgentsPanel | null;
+    /** The agents drawer. Per pane and never persisted: a reopened chat starts with it closed. */
+    @state() private _agentsOpen = false;
+    @state() private _sessionTitle: string | null = null;
+    /** How the agents that ended in this pane ended, by toolUseId: the live row goes with the
+     *  task, and the past list does not record it. */
+    private _agentOutcomes = new Map<string, AgentOutcome>();
+    /** The agents the drawer's detail shows, bottom of the stack first, as it last reported. */
+    @state() private _detailRefs: AgentRef[] = [];
+    /** Steps of a detail agent the transcript has no Agent row for (an older page not loaded, a
+     *  compact before it), read from its file alone. By agentId. */
+    @state() private _detailOrphans = new Map<string, readonly UiEntry[]>();
+    /** The file events behind each orphan: replayed again at graft time, when the row tells
+     *  whether the agent still runs, the same way a direct merge decides it. */
+    private _orphanEvents = new Map<string, HistoryEventDto[]>();
+    /** Agents whose file the detail asked for: reading or read. Kept until the detail leaves them,
+     *  so a repeated stack report does not read the file again. */
+    private _detailRead = new Set<string>();
+    /** Agent rows (by toolUseId) whose steps have streamed live. Only depth-1 agents do: a deeper
+     *  one sends task events alone, and its open detail is read again on them instead. */
+    private _liveStepParents = new Set<string>();
+    /** Tasks (taskId and toolUseId) that ended in this session: their file is final. */
+    private _endedTasks = new Set<string>();
+    private readonly _detailRefresh = new DebouncedReads((agentId) =>
+        this._loadAgentTranscript(agentId),
+    );
+    /** Reads of an agent's file in flight, by agentId: two can overlap (opening and a refresh). */
+    @state() private _detailLoading = new Map<string, number>();
+    private _detailCache: AgentDetail | null = null;
+    /** Rows for the drawer, rebuilt only when one of the two lists they come from changes. */
+    private _agentRowsCache: {
+        live: SubagentTask[];
+        past: typeof appState.pastSubagents;
+        rows: AgentRow[];
+    } | null = null;
+    /** Bumped when the session goes: a list reply or retry from before is stale. */
+    private _pastListGen = 0;
+    private _pastListRetry = 0;
 
     private readonly _subs = new StateSubscriptions(this);
     /** Bridge notification handlers; the appState subscriptions live in _subs. */
@@ -263,7 +334,15 @@ export class CvApp extends LitElement {
             }
             this._isBusy = v;
         });
+        this._subs.on('currentSessionId', (sessionId) => {
+            if (!sessionId) {
+                appState.pastSubagents = [];
+                return;
+            }
+            this._refreshPastSubagents(sessionId);
+        });
         this._subs.on('queuedUuids', (v) => (this._queuedUuids = new Set(v)));
+        this._subs.rerenderOn('pastSubagents', 'subagentTasks');
         this._subs.on('status', (v) => (this._status = v));
         this._subs.on('pendingPermission', (v) => {
             this._awaitingUser = v != null;
@@ -288,9 +367,9 @@ export class CvApp extends LitElement {
         // never depends on where the caret is. Skipped when a permission/Ask prompt
         // is open: there Esc cancels the prompt (the banner handles it, with stopPropagation).
         window.addEventListener('keydown', this._onGlobalEsc);
-        // A nested Agent box toggled. Expand: fetch the full transcript (subagent_loaded
-        // upserts it + sets expanded). Collapse: drop back to the last 3 here.
-        this.addEventListener('subagent-toggle', this._onChildrenToggle as EventListener);
+        // An Agent row in the chat clicked: the drawer opens on that agent.
+        this.addEventListener('agent-open', this._onAgentOpen as EventListener);
+        this.addEventListener('agent-show-in-chat', this._onAgentShowInChat as EventListener);
         // A compact separator's <details> opened for the first time: fetch the summary
         // (lazy, cached via the entry's `loaded` flag: collapse/re-expand doesn't refetch).
         this.addEventListener('compact-expand', this._onCompactExpand as EventListener);
@@ -304,6 +383,9 @@ export class CvApp extends LitElement {
         this.addEventListener('show-remote-link', this._onShowRemoteLink);
         // The /rewind command, which needs the transcript this component owns.
         this.addEventListener('open-rewind', this._onOpenRewind);
+        // The composer's agents pill, and the drawer's own close button.
+        this.addEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
+        this.addEventListener('agents-panel-close', this._onAgentsPanelClose);
 
         // Session/system notices: this stack keeps the `top` ones (a per-turn notice is picked up by
         // cv-prompt's own stack listening on the same channel).
@@ -360,6 +442,13 @@ export class CvApp extends LitElement {
             bridge.onNotification(Msg.toWebView.cli.started, () => {
                 this._systemNotices?.dismissByKey(CLI_EXITED_KEY);
             }),
+        );
+
+        this._offs.push(
+            bridge.onNotification<SessionTitleNotification>(
+                Msg.toWebView.chat.sessionTitle,
+                (d) => (this._sessionTitle = d?.title ?? null),
+            ),
         );
 
         this._offs.push(
@@ -623,7 +712,8 @@ export class CvApp extends LitElement {
         );
 
         this._offs.push(
-            bridge.onNotification(Msg.toWebView.chat.cleared, () => {
+            bridge.onNotification<ClearedNotification | null>(Msg.toWebView.chat.cleared, (d) => {
+                const sameSession = d?.sameSession === true;
                 // Abort in-flight requests for the old session so their Promises reject
                 // instead of resolving against the new session (or hanging until timeout).
                 bridge.rejectAllPending('session changed');
@@ -639,17 +729,45 @@ export class CvApp extends LitElement {
                 // Anything pending was sent to the session that just went.
                 this.querySelector('cv-prompt')?.forgetPending();
                 appState.currentSessionId = null;
+                this._pastListGen++;
+                window.clearTimeout(this._pastListRetry);
+                appState.pastSubagents = [];
+                if (sameSession) {
+                    // The same session read back: the drawer keeps what it shows, and its detail
+                    // asks for its files again, since the state below that held them is dropped.
+                    this._agentsPanel?.republishStack();
+                } else {
+                    // Another session starts with the drawer closed on its list; how its agents
+                    // ended belonged to the one that went.
+                    this._agentsOpen = false;
+                    this._agentOutcomes.clear();
+                    if (this._agentsPanel) {
+                        this._agentsPanel.view = { kind: 'list' };
+                        this._agentsPanel.resetTree();
+                    }
+                }
                 appState.oldestLoadedOffset = -1;
                 appState.hasMoreHistory = false;
                 appState.loadingOlder = false;
+                // A reveal still paging belongs to the session that went.
+                this._revealToken++;
                 appState.contextUsage = null;
                 appState.cacheAnchorMs = null;
                 appState.cacheCompactedMs = null;
-                // The chip's tasks belonged to the session that just went. Left alone they would
+                // The live tasks belonged to the session that just went. Left alone they would
                 // hang in the composer with no transcript under them, and their end notifications
                 // would land on a session that no longer exists.
+                this._liveStepParents = new Set();
+                this._endedTasks = new Set();
+                this._detailRefresh.cancelAll();
+                this._detailRefs = [];
+                this._detailRead = new Set();
+                this._detailOrphans = new Map();
+                this._orphanEvents = new Map();
                 this._subagentTasks = new Map();
                 this._backgroundTaskIds = new Set();
+                this._shellTasks = [];
+                appState.shellTaskCount = 0;
                 appState.subagentTasks = [];
                 // The CLI's advisories are about the session that just went away ("session model
                 // could not be restored"), so they'd read as stale against the new one. The dead-CLI
@@ -789,9 +907,7 @@ export class CvApp extends LitElement {
                 }
                 const atBottom = this._isNearBottom();
                 this._mutate(() =>
-                    this._transcript.update<UiToolEntry>(tool.id, (e) =>
-                        CvApp.applyToolResult(e, data),
-                    ),
+                    this._transcript.update<UiToolEntry>(tool.id, (e) => applyToolResult(e, data)),
                 );
                 // The result grows the tool row (e.g. an answered ask); follow it down so the
                 // view doesn't stay stuck on the tool until the next message arrives.
@@ -889,6 +1005,9 @@ export class CvApp extends LitElement {
 
                     appState.loadingOlder = false;
                     this._mutate(() => this._transcript.replaceAll(out));
+                    // A page replays Agent rows with their last 3 steps: one an open detail shows
+                    // must hold them all again.
+                    this._attachDetailLevels();
                     // Land at the bottom, sustained for a few frames: a whole page of transcript
                     // just went in, and images (the one thing rendered async) settle after it.
                     this._scrollToBottom('instant', 6);
@@ -923,6 +1042,10 @@ export class CvApp extends LitElement {
                     });
                     this._subagentTasks = m;
                     this._publishSubagentTasks(m);
+                    this._refreshPastSubagents(
+                        appState.currentSessionId ?? undefined,
+                        d.toolUseId ?? undefined,
+                    );
                     // The Agent row is usually created after this and reads the id in
                     // buildToolEntry; when it got in first, tag it here. Nothing marks the view
                     // stale: the row was just appended, so its render is still pending and will
@@ -958,7 +1081,7 @@ export class CvApp extends LitElement {
                     const m = new Map(this._subagentTasks);
                     m.set(d.taskId, {
                         ...prev,
-                        description: d.description || prev.description,
+                        activity: d.description || prev.activity,
                         recentTools,
                         toolUseId: d.toolUseId ?? prev.toolUseId,
                         summary: d.summary ?? prev.summary,
@@ -966,6 +1089,13 @@ export class CvApp extends LitElement {
                     });
                     this._subagentTasks = m;
                     this._publishSubagentTasks(m);
+                    // One progress event per new step: the only sign of one for a deep agent.
+                    this._refreshOpenDetail(
+                        d.taskId,
+                        d.toolUseId ?? prev.toolUseId,
+                        undefined,
+                        false,
+                    );
                 },
             ),
         );
@@ -981,6 +1111,22 @@ export class CvApp extends LitElement {
                     // notification carries the real outcome; 'stopped' is a cancellation the user
                     // asked for, so only 'failed' turns the row red.
                     const toolUseId = this._subagentTasks.get(d.taskId)?.toolUseId;
+                    // Before the task leaves the rows, which is where its parent is read from.
+                    this._endedTasks.add(d.taskId);
+                    if (toolUseId) {
+                        this._endedTasks.add(toolUseId);
+                    }
+                    this._refreshOpenDetail(
+                        d.taskId,
+                        toolUseId,
+                        this._parentAgentOf(d.taskId),
+                        true,
+                    );
+                    // A new chat has no currentSessionId yet, so nothing else refetches the list.
+                    this._refreshPastSubagents(undefined, toolUseId);
+                    if (toolUseId && (d.status === 'failed' || d.status === 'stopped')) {
+                        this._agentOutcomes.set(toolUseId, d.status);
+                    }
                     if (d.status === 'failed' && toolUseId) {
                         const row = this._transcript.findTool(toolUseId);
                         if (row) {
@@ -1015,7 +1161,7 @@ export class CvApp extends LitElement {
                         // Only what the patch carried: the wire sends the fields that changed, and
                         // a missing one means unchanged, not absent.
                         status: d.status ?? prev.status,
-                        description: d.description ?? prev.description,
+                        activity: d.description || prev.activity,
                     });
                     this._subagentTasks = m;
                     this._publishSubagentTasks(m);
@@ -1028,11 +1174,16 @@ export class CvApp extends LitElement {
                 (d) => {
                     // The authoritative set, so it is applied to every tracked task rather than
                     // merged: one that drops off the list is no longer in the background, and one
-                    // never seen here never was. Ids only: the row's own figures stay untouched.
+                    // never seen here never was. An agent's own figures stay untouched.
                     const ids = new Set(d?.taskIds ?? []);
                     // Kept for the tasks that have not arrived yet: this message beats
                     // subagent_started to the WebView, so the set has to outlive the call.
                     this._backgroundTaskIds = ids;
+                    this._shellTasks = shellTaskRows(d?.tasks, (toolUseId) => {
+                        const command = this._transcript.findTool(toolUseId)?.data.input?.command;
+                        return typeof command === 'string' ? command : undefined;
+                    });
+                    appState.shellTaskCount = this._shellTasks.length;
                     let changed = false;
                     const m = new Map(this._subagentTasks);
                     for (const [id, t] of m) {
@@ -1070,6 +1221,7 @@ export class CvApp extends LitElement {
 
     override disconnectedCallback(): void {
         super.disconnectedCallback();
+        this._detailRefresh.cancelAll();
         this._messagesEl?.removeEventListener('scroll', this._onMessagesScroll);
         this._messagesEl?.removeEventListener('wheel', this._onMessagesWheel);
         if (this._jumpRaf !== 0) {
@@ -1077,11 +1229,14 @@ export class CvApp extends LitElement {
             this._jumpRaf = 0;
         }
         window.removeEventListener('keydown', this._onGlobalEsc);
-        this.removeEventListener('subagent-toggle', this._onChildrenToggle as EventListener);
+        this.removeEventListener('agent-open', this._onAgentOpen as EventListener);
+        this.removeEventListener('agent-show-in-chat', this._onAgentShowInChat as EventListener);
         this.removeEventListener('compact-expand', this._onCompactExpand as EventListener);
         this.removeEventListener('model-switched', this._onModelSwitched as EventListener);
         this.removeEventListener('pending-remove', this._onPendingRemove as EventListener);
         this.removeEventListener('show-remote-link', this._onShowRemoteLink);
+        this.removeEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
+        this.removeEventListener('agents-panel-close', this._onAgentsPanelClose);
         for (const off of this._offs) {
             off();
         }
@@ -1099,6 +1254,13 @@ export class CvApp extends LitElement {
         if (document.querySelector(':popover-open')) {
             return;
         }
+        // The drawer is the nearest open thing, as a dialog would be: this Esc closes it, and
+        // only the next one stops the turn. A modal dialog above it takes this Esc itself.
+        if (this._agentsOpen && !hasOpenDialog()) {
+            e.preventDefault();
+            this._agentsOpen = false;
+            return;
+        }
         if (!this._isBusy) {
             return;
         }
@@ -1110,7 +1272,7 @@ export class CvApp extends LitElement {
     /** Build UiEntry[] from a replayed page of typed events (chat_history / subagent_loaded).
      *  Uses the SAME build* as the live handlers; only the placement differs (accumulate here,
      *  append/prepend in the caller). Parent-bucket + post-pass = order-independent nesting. */
-    private _replayEvents(events: HistoryEventDto[]): UiEntry[] {
+    private _replayEvents(events: HistoryEventDto[], openToolsArePending = false): UiEntry[] {
         const out: UiEntry[] = [];
         const childrenByParent = new Map<string, UiEntry[]>();
         const place = (entry: UiEntry, parentId?: string | null): void => {
@@ -1170,7 +1332,7 @@ export class CvApp extends LitElement {
                     if (hit) {
                         // Replay builds a fresh list nothing is rendering yet, so writing into
                         // the entry here is safe: it reaches the tree already folded.
-                        Object.assign(hit, CvApp.applyToolResult(hit, d));
+                        Object.assign(hit, applyToolResult(hit, d));
                     }
                     break;
                 }
@@ -1183,22 +1345,7 @@ export class CvApp extends LitElement {
             }
         }
 
-        // A tool_use with no matching tool_result on disk was never completed: the session
-        // ended while it was open (e.g. an AskUserQuestion the user closed without answering).
-        // In replay nothing more is coming, so mark it interrupted (static red dot) instead of
-        // leaving it 'pending': a spinning "in progress" dot that would never resolve.
-        for (const e of out) {
-            if (e.kind === 'tool' && e.status === 'pending') {
-                e.status = 'error';
-            }
-        }
-        for (const bucket of childrenByParent.values()) {
-            for (const e of bucket) {
-                if (e.kind === 'tool' && e.status === 'pending') {
-                    e.status = 'error';
-                }
-            }
-        }
+        closeOpenTools([out, ...childrenByParent.values()], openToolsArePending);
 
         // Post-pass: attach the kept ≤3 children under each parent Agent tool row.
         if (childrenByParent.size > 0) {
@@ -1206,23 +1353,8 @@ export class CvApp extends LitElement {
                 if (e.kind !== 'tool') {
                     continue;
                 }
-                let children = childrenByParent.get(e.toolUseId);
+                const children = childrenByParent.get(e.toolUseId);
                 if (children?.length) {
-                    // The sub-agent's first message echoes the launch prompt, already shown as
-                    // the Agent row's IN: drop it here too, matching the live path (_appendEntry).
-                    // History replay bypasses that filter, so without this the echo reappears as
-                    // a user bubble when a session is reopened.
-                    const prompt = String(e.data?.input?.prompt ?? '').trim();
-                    if (prompt) {
-                        children = children.filter(
-                            (c) =>
-                                !(
-                                    c.kind === 'text' &&
-                                    c.role === 'user' &&
-                                    c.text?.trim() === prompt
-                                ),
-                        );
-                    }
                     e.children = {
                         items: children.slice(-3),
                         hasMore: children.length > 3,
@@ -1249,7 +1381,7 @@ export class CvApp extends LitElement {
         if (!this._canLoadOlder() || el.scrollTop > 200) {
             return;
         }
-        this._loadOlder();
+        void this._loadOlder();
     };
 
     /** A wheel turned up over a list too short to scroll, which fires no scroll event: with tool
@@ -1262,9 +1394,51 @@ export class CvApp extends LitElement {
         }
         this._autoFillPages = 0;
         if (el.scrollHeight <= el.clientHeight) {
-            this._loadOlder();
+            void this._loadOlder();
         }
     };
+
+    /** Reload the session's past sub-agents from disk: a running agent's agentId comes from its
+     *  meta file, which is how its row can open a detail. Without a sessionId the host answers for
+     *  its own current session (a brand-new chat has none here yet). With `expectToolUseId`, one
+     *  retry follows if the agent is missing: its meta file may land just after the notice. */
+    private _refreshPastSubagents(
+        sessionId?: string,
+        expectToolUseId?: string,
+        retry = true,
+    ): void {
+        const gen = this._pastListGen;
+        fetchSubagentList(sessionId)
+            .then((r) => {
+                // Stale: the reply is for a session the user has since left.
+                const cur = appState.currentSessionId;
+                if (gen !== this._pastListGen || (cur !== null && cur !== r.sessionId)) {
+                    return;
+                }
+                appState.pastSubagents = r.agents;
+                if (
+                    retry &&
+                    expectToolUseId &&
+                    !r.agents.some((a) => a.toolUseId === expectToolUseId)
+                ) {
+                    window.clearTimeout(this._pastListRetry);
+                    this._pastListRetry = window.setTimeout(
+                        () => this._refreshPastSubagents(sessionId, expectToolUseId, false),
+                        1000,
+                    );
+                }
+            })
+            .catch((e) => {
+                logger.warn('[agents] list_subagents failed', e);
+                if (
+                    gen === this._pastListGen &&
+                    sessionId &&
+                    sessionId === appState.currentSessionId
+                ) {
+                    appState.pastSubagents = [];
+                }
+            });
+    }
 
     /** Older content exists, there is a session to ask about, and no fetch is in flight. */
     private _canLoadOlder(): boolean {
@@ -1277,13 +1451,13 @@ export class CvApp extends LitElement {
     }
 
     /** Fetch the page before the oldest one held, and prepend it anchored. */
-    private _loadOlder(): void {
+    private _loadOlder(): Promise<void> {
         const sessionId = appState.currentSessionId;
         if (!sessionId || !this._canLoadOlder()) {
-            return;
+            return Promise.resolve();
         }
         appState.loadingOlder = true;
-        bridge
+        return bridge
             .sendRequest(GetHistoryReq, {
                 sessionId,
                 beforeOffset: appState.oldestLoadedOffset,
@@ -1299,6 +1473,7 @@ export class CvApp extends LitElement {
                 // while the first page was still being anchored.
                 const out = this._applyHistoryPage(data, data?.events ?? []);
                 this._prependWithAnchor(out);
+                this._attachDetailLevels();
             })
             .catch(() => {
                 if (appState.currentSessionId === sessionId) {
@@ -1335,7 +1510,7 @@ export class CvApp extends LitElement {
                         return;
                     }
                     this._autoFillPages++;
-                    this._loadOlder();
+                    void this._loadOlder();
                 }),
             ),
         );
@@ -1360,22 +1535,11 @@ export class CvApp extends LitElement {
     }
 
     /** Append `entry` under the tool row `parentId`, or to the root list when there is no parent
-     *  or it isn't in the tree. The ring of three and the upsert live in Transcript.appendChild;
-     *  what stays here is the one thing that is a rendering decision: dropping the sub-agent's
-     *  echo of its own launch prompt. */
+     *  or it isn't in the tree. The ring of three and the upsert live in Transcript.appendChild. */
     private _appendEntry(entry: UiEntry, parentId?: string): void {
         if (parentId) {
-            const parent = this._transcript.findTool(parentId);
-            if (parent) {
-                // The sub-agent's first message echoes the prompt the Agent tool was
-                // launched with: it's already shown as the Agent row's IN, so drop the duplicate.
-                if (
-                    entry.kind === 'text' &&
-                    entry.role === 'user' &&
-                    entry.text?.trim() === String(parent.data?.input?.prompt ?? '').trim()
-                ) {
-                    return;
-                }
+            this._liveStepParents.add(parentId);
+            if (this._transcript.findTool(parentId)) {
                 this._mutate(() => this._transcript.appendChild(parentId, entry, CvApp._childKey));
                 this._markUnseen();
                 return;
@@ -1391,104 +1555,139 @@ export class CvApp extends LitElement {
         }
     }
 
-    /** Expand/collapse a nested Agent box (CustomEvent from cv-tool-row). */
-    private _onChildrenToggle = (
-        e: CustomEvent<{ agentId: string; expand: boolean; preview?: boolean }>,
-    ): void => {
-        const { agentId, expand, preview } = e.detail ?? {};
-        const parent = agentId ? this._transcript.findToolByAgentId(agentId) : null;
-        if (!parent) {
-            return;
-        }
-        // A history Agent may not have fetched anything yet.
-        const kids = parent.children ?? { items: [], hasMore: false, showAll: false };
-        if (expand) {
-            // Rule: history FETCHES, live SHOWS what it already has in memory.
-            //  - preview (first chevron expand): fetch only if children are empty (history). Live
-            //    already streamed them in → no fetch.
-            //  - Show all (preview=false): mark showAll; fetch the whole transcript only if there's
-            //    more than we hold (hasMore = a history preview). Live/already-full → just show all.
-            // The CLI writes the transcript as the agent runs, so a fetch mid-run returns
-            // everything that has happened so far: no need to special-case a running agent.
-            const showAll = !preview;
-            // Show all sets the flag; preview (chevron open) leaves it false → renderChildren shows ≤3.
-            // Row open/closed is the component's own `_expanded`, not tracked here.
-            this._mutate(() =>
-                this._transcript.update<UiToolEntry>(parent.id, (e) => ({
-                    ...e,
-                    children: { ...(e.children ?? kids), showAll },
-                })),
-            );
-
-            const needFetch = preview
-                ? kids.items.length === 0 // history preview
-                : kids.hasMore; // Show all with more on disk than we hold
-            if (!needFetch) {
-                return;
-            }
-            fetchSubagent(agentId, { preview: !!preview })
-                .then((data) => {
-                    const p = this._transcript.findToolByAgentId(data.agentId);
-                    if (!p) {
+    /**
+     * Read an agent's whole file and hold it under its Agent row, which must already be in
+     * showAll (Transcript.appendChild then keeps every live step too). The file is the base and
+     * live steps it did not have yet are kept: the CLI writes as the agent runs, so a read
+     * mid-run is everything so far. An agent with no row in the transcript keeps its steps aside,
+     * for the drawer's detail alone.
+     */
+    private _loadAgentTranscript(agentId: string): Promise<void> {
+        this._detailLoading = new Map(this._detailLoading).set(
+            agentId,
+            (this._detailLoading.get(agentId) ?? 0) + 1,
+        );
+        return fetchSubagent(agentId)
+            .then((data) => {
+                const p = this._rowForAgent(data.agentId);
+                const onStack = this._detailRefs.some(
+                    (r) => r.agentId === data.agentId || (!!p && r.toolUseId === p.toolUseId),
+                );
+                // Off the stack and back to its last 3 while the read was out (detail left):
+                // holding the whole file now would undo that.
+                switch (replyTarget(!!p, !!p?.children?.showAll, onStack)) {
+                    case 'merge': {
+                        const running = this._agentStillRunning(data.agentId, p);
+                        this._mergeIntoRow(
+                            p!,
+                            this._replayEvents(data.events ?? [], running),
+                            running,
+                        );
+                        break;
+                    }
+                    case 'orphan':
+                        this._orphanEvents.set(data.agentId, data.events ?? []);
+                        this._detailOrphans = new Map(this._detailOrphans).set(
+                            data.agentId,
+                            this._replayEvents(
+                                data.events ?? [],
+                                this._agentStillRunning(data.agentId, null),
+                            ),
+                        );
+                        break;
+                    case 'drop':
                         return;
-                    }
-                    const pk = p.children ?? { items: [], hasMore: false, showAll: false };
-                    const full = this._replayEvents(data.events ?? []);
-                    // The transcript opens and closes with what the Agent row already shows in its
-                    // own cells: the launch prompt (IN) and the closing report (OUT, from the
-                    // tool_result the parent recorded). Both would read as duplicates among the
-                    // sub-agent's steps. Their events carry no parentToolUseId, so the
-                    // _replayEvents post-pass filter doesn't reach them; drop them here.
-                    const prompt = String(p.data?.input?.prompt ?? '').trim();
-                    const report = (p.result ?? '').trim();
-                    // Show all replaces the kept ≤3 with the whole transcript, in file order.
-                    // Cleared HERE, not before the fetch: an empty list hides the Show all button
-                    // (componentHeaderActions), so the row would lose its control mid-flight.
-                    let list = showAll ? [] : pk.items;
-                    for (const child of full) {
-                        if (child.kind === 'text') {
-                            const t = child.text?.trim();
-                            if (prompt && child.role === 'user' && t === prompt) {
-                                continue;
-                            }
-                            if (report && child.role === 'assistant' && t === report) {
-                                continue;
-                            }
-                        }
-                        list = this._upsertChild(list, child);
-                    }
-                    // Preview keeps the last 3 (and flags "…" if more); full keeps everything and is
-                    // now complete in memory (hasMore=false → no more fetches).
-                    const items = preview ? list.slice(-3) : list;
-                    this._mutate(() =>
-                        this._transcript.update<UiToolEntry>(p.id, (e) => ({
-                            ...e,
-                            children: {
-                                items,
-                                hasMore: preview ? list.length > 3 : false,
-                                showAll: !preview,
-                            },
-                        })),
-                    );
-                })
-                .catch(() => {
-                    /* timeout / not found: leave the kept children as-is */
-                });
-        } else {
-            // "Reduce" (Show all → off): show the last 3 again, but KEEP the full list in memory so a
-            // later Show all doesn't refetch (and live never can). renderChildren slices the view.
-            // hasMore reflects that more is held than shown.
-            this._mutate(() =>
-                this._transcript.update<UiToolEntry>(parent.id, (e) => {
-                    const c = e.children ?? kids;
-                    return {
-                        ...e,
-                        children: { ...c, showAll: false, hasMore: c.items.length > 3 },
-                    };
-                }),
-            );
+                }
+                // This file may hold the Agent rows of deeper levels on the stack.
+                this._attachDetailLevels();
+            })
+            .catch((e: unknown) => logger.warn('[agents] get_subagent failed', e))
+            .finally(() => {
+                const loading = new Map(this._detailLoading);
+                const left = (loading.get(agentId) ?? 1) - 1;
+                if (left > 0) {
+                    loading.set(agentId, left);
+                } else {
+                    loading.delete(agentId);
+                }
+                this._detailLoading = loading;
+            });
+    }
+
+    private _mergeIntoRow(row: UiToolEntry, steps: readonly UiEntry[], running: boolean): void {
+        this._mutate(() =>
+            this._transcript.update<UiToolEntry>(row.id, (e) => ({
+                ...e,
+                children: {
+                    items: mergeAgentSteps(steps, e.children?.items ?? [], CvApp._childKey, {
+                        running,
+                    }),
+                    hasMore: false,
+                    showAll: true,
+                },
+            })),
+        );
+    }
+
+    /**
+     * The Agent row of `agentId`. A row replayed from its parent's file carries its agentId only
+     * from its tool_result, which a running agent has not written yet: such a row is found
+     * through the detail stack (by toolUseId) and gets the agentId stamped on, so later reads and
+     * lookups find it directly.
+     */
+    private _rowForAgent(agentId: string): UiToolEntry | null {
+        const direct = this._transcript.findToolByAgentId(agentId);
+        if (direct) {
+            return direct;
         }
-    };
+        const ref = this._detailRefs.find((r) => r.agentId === agentId);
+        const viaStack = ref ? this._agentRowOf(ref) : null;
+        if (!viaStack || (viaStack.agentId && viaStack.agentId !== agentId)) {
+            return null;
+        }
+        this._mutate(() =>
+            this._transcript.update<UiToolEntry>(viaStack.id, (e) => ({ ...e, agentId })),
+        );
+        return this._transcript.findTool(viaStack.toolUseId);
+    }
+
+    /** Give every level of the detail stack its steps, once rows have arrived: opened from the
+     *  list, a deep agent's row comes with its parent's file, in whatever order the reads
+     *  answer. */
+    private _attachDetailLevels(): void {
+        for (const ref of this._detailRefs) {
+            const row = ref.agentId ? this._rowForAgent(ref.agentId) : this._agentRowOf(ref);
+            const agentId = ref.agentId ?? row?.agentId;
+            const orphan = agentId ? this._detailOrphans.get(agentId) : undefined;
+            switch (levelAttach(!!row, !!row?.children?.showAll, !!orphan)) {
+                case 'graft': {
+                    const running = this._agentStillRunning(agentId!, row);
+                    this._mergeIntoRow(
+                        row!,
+                        this._replayEvents(this._orphanEvents.get(agentId!) ?? [], running),
+                        running,
+                    );
+                    this._dropOrphan(agentId!);
+                    break;
+                }
+                case 'open':
+                    this._holdAll(row!);
+                    // A read still out answers on this row now that it exists. A row that already
+                    // holds all its steps needs no read.
+                    if (
+                        agentId &&
+                        !this._detailLoading.has(agentId) &&
+                        (!row!.children?.items.length || row!.children.hasMore)
+                    ) {
+                        this._detailRead.add(agentId);
+                        void this._loadAgentTranscript(agentId);
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
 
     /** A compact separator's <details> opened for the first time: fetch the summary lazily
      *  and cache it (`loaded` gates a refetch on collapse/re-expand). */
@@ -1728,37 +1927,10 @@ export class CvApp extends LitElement {
         };
     }
 
-    /** Fold a ToolResultNotification into a tool row, returning a new entry. */
-    private static applyToolResult(e: UiToolEntry, d: ToolResultNotification): UiToolEntry {
-        return {
-            ...e,
-            status: d.isError ? 'error' : 'done',
-            result: d.result ?? '',
-            fullLineCount: d.fullLineCount ?? 0,
-            ...(d.agentId ? { agentId: d.agentId } : {}),
-            // Only written when the tool reported something: an interrupted Agent sends none, and
-            // an empty object here would replace the running badge with a blank one.
-            ...(d.extras ? { extras: d.extras } : {}),
-        };
-    }
-
-    /** Upsert `entry` into `list` by child key: replace the matching entry (keeps the
-     *  freshest version) or append a new one. Returns a new array (Lit reactivity). */
-    private _upsertChild(list: UiEntry[], entry: UiEntry): UiEntry[] {
-        const key = CvApp._childKey(entry);
-        const i = list.findIndex((e) => CvApp._childKey(e) === key);
-        if (i < 0) {
-            return [...list, entry];
-        }
-        const next = [...list];
-        next[i] = entry;
-        return next;
-    }
-
-    /** Publish the running sub-agents, each linked to the task that launched it and ordered so a
-     *  child follows its parent. The wire has no parent link (task_started only names the Agent
-     *  row) so it is read off the tree, where nesting is the row's position. Recomputed on every
-     *  update: a task can beat its own row by a few ms and would otherwise stay flat. */
+    /** Publish the running sub-agents, each linked to the task that launched it. The wire has no
+     *  parent link (task_started only names the Agent row) so it is read off the tree, where
+     *  nesting is the row's position. Recomputed on every update: a task can beat its own row by a
+     *  few ms and would otherwise stay flat. */
     private _publishSubagentTasks(tasks: Map<string, SubagentTask>): void {
         // The Agent row enclosing the one that launched this task. Descends carrying the current
         // container, so finding the row IS finding its parent.
@@ -1800,17 +1972,464 @@ export class CvApp extends LitElement {
             const parentTool = enclosingToolOf(t.toolUseId);
             return { ...t, parentTaskId: parentTool ? byToolUse.get(parentTool) : undefined };
         });
-        // Depth-first: every task is emitted right after its parent, so the indent in the popover
-        // lines up with who launched whom.
-        const childrenOf = (parentTaskId?: string) =>
-            linked.filter((t) => t.parentTaskId === parentTaskId);
-        const flatten = (parentTaskId?: string): SubagentTask[] =>
-            childrenOf(parentTaskId).flatMap((t) => [t, ...flatten(t.taskId)]);
-        const ordered = flatten(undefined);
-        // A task whose parent is gone (ended while the child runs) would vanish from the walk:
-        // keep it, at top level.
-        const seen = new Set(ordered.map((t) => t.taskId));
-        appState.subagentTasks = [...ordered, ...linked.filter((t) => !seen.has(t.taskId))];
+        // Unordered: buildAgentRows nests and sorts them for the drawer.
+        appState.subagentTasks = linked;
+    }
+
+    private get _agentRows(): AgentRow[] {
+        const live = appState.subagentTasks;
+        const past = appState.pastSubagents;
+        if (this._agentRowsCache?.live !== live || this._agentRowsCache.past !== past) {
+            this._agentRowsCache = { live, past, rows: buildAgentRows(live, past) };
+        }
+        return this._agentRowsCache.rows;
+    }
+
+    private _onAgentsPanelToggle = (): void => {
+        this._agentsOpen = !this._agentsOpen;
+        if (this._agentsOpen) {
+            this._refreshPastSubagents(appState.currentSessionId ?? undefined);
+        }
+    };
+
+    /** An Agent row in the chat: the drawer opens, or stays open, on that agent's detail. The
+     *  drawer keys its rows by toolUseId, which a running agent replayed from its file may be
+     *  all it has; agentId finds a past one listed without it. */
+    private _onAgentOpen = (e: CustomEvent<AgentOpenDetail>): void => {
+        const { agentId, toolUseId, description } = e.detail ?? {};
+        const panel = this._agentsPanel;
+        if (!panel || (!agentId && !toolUseId)) {
+            return;
+        }
+        const row = this._agentRows.find(
+            (r) =>
+                (!!toolUseId && r.toolUseId === toolUseId) ||
+                (!!agentId && (r.agentId === agentId || r.taskId === agentId)),
+        );
+        if (!this._agentsOpen) {
+            this._agentsOpen = true;
+            this._refreshPastSubagents(appState.currentSessionId ?? undefined);
+        }
+        const tool = toolUseId ? this._transcript.findTool(toolUseId) : null;
+        panel.openAgent(row?.key ?? toolUseId ?? agentId!, {
+            description: String(tool?.data?.input?.description ?? description ?? ''),
+            agentId: agentId || undefined,
+            toolUseId,
+        });
+    };
+
+    /** The drawer's "Show in chat". A second click while one is still loading pages replaces it:
+     *  the user's latest intent wins, and the older loop stops at its next check. */
+    private _onAgentShowInChat = (e: CustomEvent<{ toolUseId?: string }>): void => {
+        const toolUseId = e.detail?.toolUseId;
+        if (toolUseId) {
+            void this._revealAgentRow(toolUseId);
+        }
+    };
+
+    private _revealToken = 0;
+    private _flashTimer = 0;
+    private _flashEl: HTMLElement | null = null;
+
+    /** Wait for a page fetch already in flight (ours or a scroll's) to finish landing. */
+    private async _settleOlder(): Promise<void> {
+        for (let i = 0; i < REVEAL_SETTLE_TRIES && appState.loadingOlder; i++) {
+            await new Promise<void>((r) => window.setTimeout(r, 50));
+        }
+        await this.updateComplete;
+    }
+
+    /** Reveal's paging: older pages fetched back to back until one holds `toolUseId`, then
+     *  prepended in a single render. Not anchored: the reveal jumps to the row, and each anchored
+     *  prepend re-renders the whole unkeyed transcript, which is where a page's time went. The
+     *  lock is held for the batch so a scroll cannot slip a page in between. A page answering
+     *  after the reveal went stale is not applied, so the offset never runs ahead of the list. */
+    private async _loadOlderUntil(toolUseId: string, stale: () => boolean): Promise<void> {
+        const sessionId = appState.currentSessionId;
+        if (!sessionId || !this._canLoadOlder()) {
+            return;
+        }
+        appState.loadingOlder = true;
+        try {
+            const { items } = await pageBackUntil(
+                appState.oldestLoadedOffset,
+                REVEAL_MAX_PAGES,
+                async (beforeOffset) => {
+                    if (stale()) {
+                        return null;
+                    }
+                    const data = await bridge
+                        .sendRequest(GetHistoryReq, { sessionId, beforeOffset })
+                        .catch(() => undefined);
+                    if (!data || stale() || (data.sessionId && data.sessionId !== sessionId)) {
+                        return null;
+                    }
+                    const page = this._applyHistoryPage(data, data.events ?? []);
+                    return {
+                        items: page,
+                        offset: appState.oldestLoadedOffset,
+                        hasMore: appState.hasMoreHistory,
+                    };
+                },
+                (page) => topLevelToolId(page, toolUseId) !== null,
+            );
+            if (items.length && appState.currentSessionId === sessionId) {
+                this._mutate(() => this._transcript.prepend(items));
+                this._attachDetailLevels();
+            }
+        } finally {
+            if (appState.currentSessionId === sessionId) {
+                appState.loadingOlder = false;
+            }
+        }
+    }
+
+    /** Scroll the chat to the top-level Agent row holding `toolUseId` (a nested agent shows its
+     *  ancestor's row, the only one the chat draws) and flash it. Older pages are loaded until
+     *  it turns up, the history runs out, a page brings nothing new, or the page cap is hit.
+     *  False when the row is not in the conversation (a compact may have taken it). */
+    private async _revealAgentRow(toolUseId: string): Promise<boolean> {
+        const token = ++this._revealToken;
+        const session = appState.currentSessionId;
+        // A newer click, or a session swap, makes everything this loop does moot.
+        const stale = (): boolean =>
+            token !== this._revealToken || appState.currentSessionId !== session;
+        const find = (): string | null => topLevelToolId(this._transcript.entries, toolUseId);
+        let rowId = find();
+        // The first page may not have landed yet: its offset is what _canLoadOlder reads.
+        for (
+            let i = 0;
+            !rowId && i < REVEAL_SETTLE_TRIES / 2 && appState.oldestLoadedOffset < 0;
+            i++
+        ) {
+            await new Promise<void>((r) => window.setTimeout(r, 50));
+            if (stale()) {
+                return false;
+            }
+            rowId = find();
+        }
+        if (!rowId) {
+            await this._settleOlder();
+            if (stale()) {
+                return false;
+            }
+            rowId = find();
+        }
+        if (!rowId) {
+            // Loading takes a while: the drawer goes, so the chat shows the pages arriving.
+            this._agentsOpen = false;
+            await this._loadOlderUntil(toolUseId, stale);
+            await this.updateComplete;
+            if (stale()) {
+                return false;
+            }
+            rowId = find();
+        }
+        const lookup = (): HTMLElement | null =>
+            rowId
+                ? (this._messagesEl?.querySelector<HTMLElement>(
+                      `cv-tool-row[data-tool-use-id="${CSS.escape(rowId)}"]`,
+                  ) ?? null)
+                : null;
+        const el = lookup();
+        // Over the chat, the drawer would hide both the row and the notice.
+        if (this._agentsOpen && this._agentsPanel?.overlay) {
+            this._agentsOpen = false;
+            await this.updateComplete;
+            if (stale()) {
+                return false;
+            }
+        }
+        if (!el || !rowId) {
+            this._systemNotices?.push({
+                key: 'agent-row-gone',
+                severity: 'info',
+                message: "This agent's row is no longer in the conversation",
+            });
+            return false;
+        }
+        // A page still settling re-applies its distance from the bottom on every resize, which
+        // would pull the row back out of view.
+        for (const ro of this._prependObservers) {
+            ro.disconnect();
+        }
+        el.scrollIntoView({ block: 'center' });
+        // The list scrolls smoothly, and content-visibility estimates can move the row once more:
+        // blink only once it has stopped where the user will look, or the blink ends off screen.
+        let drifted = false;
+        for (let still = 0, last = NaN, frame = 0; still < 3 && frame < 90; frame++) {
+            await new Promise<void>((r) => requestAnimationFrame(() => r()));
+            if (stale() || el.dataset.toolUseId !== rowId) {
+                return false;
+            }
+            const top = el.getBoundingClientRect().top;
+            still = Math.abs(top - last) < 1 ? still + 1 : 0;
+            last = top;
+            const box = this._messagesEl?.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            if (
+                still === 3 &&
+                !drifted &&
+                box &&
+                Math.abs(r.top + r.height / 2 - (box.top + box.height / 2)) > 24
+            ) {
+                drifted = true;
+                still = 0;
+                el.scrollIntoView({ block: 'center' });
+            }
+        }
+        this._flash(el, rowId);
+        this._pinRow(el, rowId, stale);
+        return true;
+    }
+
+    /** Keep a revealed row centred for a few seconds: rows a long page brought in keep settling
+     *  their height (content-visibility estimates) after the scroll stopped, and push it out of
+     *  view. Any wheel, key or pointer on the list hands the scroll back to the user. */
+    private _pinRow(el: HTMLElement, toolUseId: string, stale: () => boolean): void {
+        const box = this._messagesEl;
+        if (!box) {
+            return;
+        }
+        let done = false;
+        const stop = (): void => {
+            done = true;
+        };
+        const opts = { once: true, passive: true } as const;
+        box.addEventListener('wheel', stop, opts);
+        box.addEventListener('pointerdown', stop, opts);
+        box.addEventListener('keydown', stop, opts);
+        const end = performance.now() + PIN_MS;
+        const tick = (): void => {
+            if (done || stale() || el.dataset.toolUseId !== toolUseId || performance.now() > end) {
+                box.removeEventListener('wheel', stop);
+                box.removeEventListener('pointerdown', stop);
+                box.removeEventListener('keydown', stop);
+                return;
+            }
+            const b = box.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            if (Math.abs(r.top + r.height / 2 - (b.top + b.height / 2)) > 24) {
+                el.scrollIntoView({ block: 'center', behavior: 'instant' });
+            }
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    }
+
+    /** Restart the class, so a second flash on the same row is seen too. */
+    private _flash(el: HTMLElement, toolUseId: string): void {
+        window.clearTimeout(this._flashTimer);
+        this._flashEl?.classList.remove('cv-flash');
+        el.classList.remove('cv-flash');
+        void el.offsetWidth;
+        el.classList.add('cv-flash');
+        this._flashEl = el;
+        this._flashTimer = window.setTimeout(() => {
+            el.classList.remove('cv-flash');
+            this._flashEl = null;
+        }, FLASH_MS);
+        // Lit reuses unkeyed nodes: if this one now shows another row, the flash is not its.
+        const watch = (): void => {
+            if (this._flashEl !== el) {
+                return;
+            }
+            if (el.dataset.toolUseId !== toolUseId) {
+                el.classList.remove('cv-flash');
+                this._flashEl = null;
+                return;
+            }
+            requestAnimationFrame(watch);
+        };
+        requestAnimationFrame(watch);
+    }
+
+    /** Opening the drawer runs the dialog's focusing steps, which move focus onto its first
+     *  focusable element: hand it back, so the caret stays where the user types. */
+    private _onAgentsDrawerToggle = (e: Event): void => {
+        const detail = (e as CustomEvent<{ newState?: string } | undefined>).detail;
+        if (detail?.newState === 'open') {
+            this.querySelector('cv-prompt')?.focusInput();
+        }
+    };
+
+    /** A failed agent from history has only its Agent row to say so: red, as the chat shows it.
+     *  An error with no result is the replay's mark for an interrupted call, not a failure.
+     *  Asked for the rows the drawer shows, not the whole list. */
+    private _agentOutcomeOf = (toolUseId: string): AgentOutcome | undefined => {
+        const known = this._agentOutcomes.get(toolUseId);
+        if (known) {
+            return known;
+        }
+        const row = this._transcript.findTool(toolUseId);
+        return row?.status === 'error' && row.result ? 'failed' : undefined;
+    };
+
+    /** Read on each render of the drawer, not cached with the rows: the transcript changes
+     *  under them (a page of history, a result landing). */
+    private _agentTotalsOf = (toolUseId: string): AgentRunTotalsDto | null =>
+        this._transcript.findTool(toolUseId)?.extras?.agentTotals ?? null;
+
+    private _onAgentsPanelClose = (): void => {
+        this._agentsOpen = false;
+    };
+
+    /** Its file is not finished yet: a tool there without a result is still running, not
+     *  interrupted. */
+    private _agentStillRunning(agentId: string, row: UiToolEntry | null): boolean {
+        if (this._endedTasks.has(agentId) || (!!row && this._endedTasks.has(row.toolUseId))) {
+            return false;
+        }
+        // A live task is named by its taskId, which is the agentId it spawned.
+        const live = this._agentRows.some(
+            (r) =>
+                r.running &&
+                (r.agentId === agentId ||
+                    r.taskId === agentId ||
+                    (!!row && r.toolUseId === row.toolUseId)),
+        );
+        // Never seen as a task (it started before this pane was listening): its row is all
+        // there is to go by.
+        return live || row?.status === 'pending';
+    }
+
+    /** Read the open detail of an agent that streams no steps again, after an event about its
+     *  task; on its end, its parent's too, where its Agent row settles. */
+    private _refreshOpenDetail(
+        taskId: string,
+        toolUseId: string | undefined,
+        parent: { agentId?: string; toolUseId?: string } | undefined,
+        taskEnded: boolean,
+    ): void {
+        if (this._detailRefs.length === 0) {
+            return;
+        }
+        const targets = detailRefreshTargets(
+            this._detailRefs,
+            { agentId: taskId, toolUseId },
+            parent,
+            (t) => this._liveStepParents.has(t),
+            taskEnded,
+        );
+        for (const agentId of targets) {
+            this._detailRefresh.request(agentId);
+        }
+    }
+
+    private _parentAgentOf(taskId: string): { agentId?: string; toolUseId?: string } | undefined {
+        const all = this._agentRows;
+        const me = all.find((r) => r.taskId === taskId);
+        const p = me?.parentKey ? all.find((r) => r.key === me.parentKey) : undefined;
+        return p ? { agentId: p.agentId ?? p.taskId, toolUseId: p.toolUseId } : undefined;
+    }
+
+    private _agentRowOf(ref: AgentRef): UiToolEntry | null {
+        return (
+            (ref.toolUseId ? this._transcript.findTool(ref.toolUseId) : null) ??
+            (ref.agentId ? this._transcript.findToolByAgentId(ref.agentId) : null)
+        );
+    }
+
+    /** Mark an Agent row as holding all its steps, so live ones are not trimmed to the last 3. */
+    private _holdAll(row: UiToolEntry): void {
+        this._mutate(() =>
+            this._transcript.update<UiToolEntry>(row.id, (e) => ({
+                ...e,
+                children: {
+                    items: e.children?.items ?? [],
+                    hasMore: e.children?.hasMore ?? false,
+                    showAll: true,
+                },
+            })),
+        );
+    }
+
+    private _dropOrphan(agentId: string): void {
+        this._orphanEvents.delete(agentId);
+        if (this._detailOrphans.has(agentId)) {
+            const orphans = new Map(this._detailOrphans);
+            orphans.delete(agentId);
+            this._detailOrphans = orphans;
+        }
+    }
+
+    /** The drawer's detail stack changed: the agents it now shows keep all their steps and get
+     *  their file read; the ones it left go back to their last 3, so an agent nobody is looking
+     *  at holds little. */
+    private _onAgentsDetailChange = (e: Event): void => {
+        const next = (e as CustomEvent<{ refs: AgentRef[] }>).detail?.refs ?? [];
+        const { entered, left, resolved } = detailStackDiff(this._detailRefs, next);
+        this._detailRefs = next;
+        // Top first: a child's row sits among its parent's steps, which leaving trims.
+        for (const r of [...left].reverse()) {
+            this._leaveDetail(r);
+        }
+        for (const r of [...entered, ...resolved]) {
+            this._enterDetail(r);
+        }
+    };
+
+    private _enterDetail(ref: AgentRef): void {
+        const row = this._agentRowOf(ref);
+        if (row && !row.children?.showAll) {
+            this._holdAll(row);
+        }
+        const agentId = ref.agentId ?? row?.agentId;
+        if (agentId && !this._detailRead.has(agentId)) {
+            this._detailRead.add(agentId);
+            this._loadAgentTranscript(agentId);
+        }
+    }
+
+    private _leaveDetail(ref: AgentRef): void {
+        const row = this._agentRowOf(ref);
+        if (row?.children?.showAll) {
+            this._mutate(() =>
+                this._transcript.update<UiToolEntry>(row.id, (e) => {
+                    const items = e.children?.items ?? [];
+                    return {
+                        ...e,
+                        children: {
+                            items: items.slice(-3),
+                            hasMore: (e.children?.hasMore ?? false) || items.length > 3,
+                            showAll: false,
+                        },
+                    };
+                }),
+            );
+        }
+        const agentId = ref.agentId ?? row?.agentId;
+        if (agentId) {
+            this._detailRead.delete(agentId);
+            this._detailRefresh.cancel(agentId);
+            this._dropOrphan(agentId);
+        }
+    }
+
+    /** The top of the detail stack, for the drawer. The same object while nothing in it changed,
+     *  so a transcript update elsewhere does not re-render the detail. */
+    private get _agentDetail(): AgentDetail | null {
+        const top = this._detailRefs[this._detailRefs.length - 1];
+        if (!top) {
+            this._detailCache = null;
+            return null;
+        }
+        const row = this._agentRowOf(top);
+        const agentId = top.agentId ?? row?.agentId;
+        const items = row
+            ? (row.children?.items ?? EMPTY)
+            : ((agentId ? this._detailOrphans.get(agentId) : undefined) ?? EMPTY);
+        const loading = agentId ? this._detailLoading.has(agentId) : true;
+        const c = this._detailCache;
+        if (
+            c?.key !== top.key ||
+            c.agentId !== agentId ||
+            c.items !== items ||
+            c.loading !== loading
+        ) {
+            this._detailCache = { key: top.key, agentId, items, loading };
+        }
+        return this._detailCache;
     }
 
     /** Coalesce to one measurement per frame: a scroll fires far more often than it repaints, and
@@ -2088,28 +2707,39 @@ export class CvApp extends LitElement {
         });
     }
 
-    /** `hidden` reaches tool rows and thinking: the kinds the view modes fold or remove. */
-    private renderEntry(e: UiEntry, hidden = false) {
-        return e.kind === 'tool'
-            ? this.renderToolRow(e, hidden)
-            : e.role === 'thinking'
-              ? html`<cv-thinking
-                    .text=${e.text}
-                    ?streaming=${!!e.streaming}
-                    .tokens=${e.tokens ?? 0}
-                    .durationMs=${e.durationMs ?? 0}
-                    .startedAt=${e.startedAt ?? 0}
-                    ?redacted=${!!e.redacted}
-                    ?hidden=${hidden}
-                ></cv-thinking>`
-              : e.role === 'remote-control'
-                ? html`<cv-remote-card .url=${e.text}></cv-remote-card>`
-                : this.renderMessage(e);
+    /** Contexts for renderEntry/renderSteps, rebuilt only when what they carry changes: one
+     *  object per exchange per render would be garbage on every streamed token. */
+    private _ctxCache: {
+        queued: ReadonlySet<string>;
+        folds: ReadonlySet<string>;
+        entry: EntryContext;
+        steps: [StepsContext, StepsContext]; // [settled, live]
+    } | null = null;
+
+    private _contexts() {
+        const c = this._ctxCache;
+        if (c?.queued === this._queuedUuids && c.folds === this._openFolds) {
+            return c;
+        }
+        const entry: EntryContext = { queuedUuids: this._queuedUuids, containerAgentId: '' };
+        const steps = (live: boolean): StepsContext => ({
+            ...entry,
+            openFolds: this._openFolds,
+            live,
+            onFoldToggle: this._toggleFold,
+        });
+        this._ctxCache = {
+            queued: this._queuedUuids,
+            folds: this._openFolds,
+            entry,
+            steps: [steps(false), steps(true)],
+        };
+        return this._ctxCache;
     }
 
     /** The clicked row is held where it was painted: left to scroll anchoring, the browser may pin
      *  something below it instead (the reply after the run) and the row flies off the top. */
-    private _toggleFold(key: string, live: boolean, row: HTMLElement): void {
+    private _toggleFold = (key: string, live: boolean, row: HTMLElement): void => {
         const el = this._messagesEl;
         const before = row.getBoundingClientRect().top;
         const open = new Set(this._openFolds);
@@ -2133,7 +2763,7 @@ export class CvApp extends LitElement {
             }
             requestAnimationFrame(() => (el.style.scrollBehavior = prevBehavior));
         });
-    }
+    };
 
     // An exchange = the leading user message(s) then the response (assistant blocks + tool rows).
     // The response and its actions row are wrapped in .cv-response so the row reveals on hovering the
@@ -2154,63 +2784,32 @@ export class CvApp extends LitElement {
         }
         const response = group.slice(i, replyEnd);
         const pending = group.slice(replyEnd);
-        const focus = this._viewMode === 'focus';
-        const runs = focus ? buildFoldRuns(response, this._pendingToolUseId) : null;
-        const lastRunStart = runs && runs.size > 0 ? Math.max(...runs.keys()) : -1;
+        const layout = layoutView(
+            response,
+            this._viewMode,
+            this._pendingToolUseId,
+            this._openFolds,
+        );
         const liveTurn = this._isBusy && group === this._exchanges[this._exchanges.length - 1];
-        const runOf = new Map<number, FoldRun>();
-        for (const run of runs?.values() ?? []) {
-            for (let r = run.start; r < run.end; r++) {
-                runOf.set(r, run);
-            }
-        }
-        // Hidden in place, never left out of the list; see _viewMode.
-        const hides = (e: UiEntry, idx: number): boolean => {
-            if (this._viewMode === 'hideToolCalls') {
-                return isHiddenToolCall(e, this._pendingToolUseId);
-            }
-            const run = runOf.get(idx);
-            return !!run && !this._openFolds.has(run.key);
-        };
+        const { entry: ctx, steps } = this._contexts();
         // A response with nothing left to show is hidden too, or it would keep its size estimate
         // (content-visibility, chat.css); so is an exchange with no user message heading it, since
         // a history page can start on a group of tool rows alone. In Focus a fold row always shows.
-        const responseHidden = !focus && response.length > 0 && response.every(hides);
-        // Rides inside its run's first slot, never as a list item of its own: the list has no keys,
-        // so an extra item would hand every later row the element (and state) of the one before.
-        const foldRow = (run: FoldRun) => {
-            const live = liveTurn && run.start === lastRunStart;
-            const liveLabel = live ? foldLiveLabel(run) : null;
-            return html`<cv-fold-row
-                .label=${foldLabel(run)}
-                .liveLabel=${liveLabel ?? ''}
-                ?live=${!!liveLabel}
-                ?failed=${run.errorCount > 0}
-                ?expanded=${this._openFolds.has(run.key)}
-                @cv-fold-toggle=${(ev: Event) =>
-                    this._toggleFold(run.key, !!liveLabel, ev.currentTarget as HTMLElement)}
-            ></cv-fold-row>`;
-        };
+        const responseHidden = !layout.focus && response.length > 0 && response.every(layout.hides);
         return html`<section
             class="cv-exchange"
             ?hidden=${leadUsers.length === 0 && pending.length === 0 && responseHidden}
         >
-            ${leadUsers.map((e) => this.renderEntry(e))}
+            ${leadUsers.map((e) => renderEntry(e, ctx))}
             ${
                 response.length > 0
                     ? html`<div class="cv-response" ?hidden=${responseHidden}>
-                          ${response.map(
-                              (e, idx) =>
-                                  html`${runs?.has(idx) ? foldRow(runs.get(idx)!) : nothing}${this.renderEntry(
-                                      e,
-                                      hides(e, idx),
-                                  )}`,
-                          )}
+                          ${renderSteps(response, layout, steps[liveTurn ? 1 : 0])}
                           ${this.renderResponseActions(group)}
                       </div>`
                     : nothing
             }
-            ${pending.map((e) => this.renderEntry(e))}
+            ${pending.map((e) => renderEntry(e, ctx))}
         </section>`;
     }
 
@@ -2328,94 +2927,69 @@ export class CvApp extends LitElement {
         openRewindDialog(points);
     };
 
-    private renderMessage(e: Exclude<UiEntry, UiToolEntry | UiThinkingEntry>) {
-        return html`<cv-message
-            .role=${e.role}
-            .text=${e.text}
-            .trigger=${e.role === 'compact' ? e.trigger : ''}
-            .preTokens=${e.role === 'compact' ? e.preTokens : 0}
-            .summary=${e.role === 'compact' ? (e.summary ?? '') : ''}
-            ?loaded=${e.role === 'compact' ? !!e.loaded : false}
-            .uuid=${e.role === 'compact' || e.role === 'user' ? (e.uuid ?? '') : ''}
-            ?queued=${isPending(e, this._queuedUuids)}
-            ?later=${e.role === 'user' && !!e.uuid && (pendingPrompts.get(e.uuid)?.later ?? false)}
-            .images=${e.role === 'user' ? (e.images ?? EMPTY) : EMPTY}
-            .files=${e.role === 'user' ? (e.files ?? EMPTY) : EMPTY}
-            .ideRefs=${e.role === 'user' ? (e.ideRefs ?? EMPTY) : EMPTY}
-            ?streaming=${e.role === 'assistant' ? !!e.streaming : false}
-            ?isError=${e.role === 'slash-result' ? e.isError : e.role === 'assistant' && !!e.error}
-            .timestamp=${
-                e.role === 'user' || e.role === 'assistant' || e.role === 'slash-result'
-                    ? (e.timestamp ?? 0)
-                    : 0
-            }
-        ></cv-message>`;
-    }
-
-    private renderToolRow(e: UiToolEntry, hidden = false) {
-        return html`<cv-tool-row
-            ?hidden=${hidden}
-            .data=${e.data}
-            .status=${e.status}
-            .result=${e.result}
-            .elapsedSec=${e.elapsedSec}
-            .childItems=${e.children?.items ?? EMPTY}
-            .fullLineCount=${e.fullLineCount}
-            .extras=${e.extras ?? null}
-            .agentId=${e.agentId ?? ''}
-            .hasMore=${e.children?.hasMore ?? false}
-            .showAll=${e.children?.showAll ?? false}
-        ></cv-tool-row>`;
-    }
-
     override render() {
         return html`
-            <!-- Session/system notices at the top of the chat: a dead CLI process (with View logs),
-                 CLI informational advisories (a session model this version no longer knows), … .
-                 Turn-scoped ones (rate limit, uploads) live above the composer in cv-prompt: each
-                 stack owns its own queue and keeps only its own position. -->
-            <cv-notice-stack id="system-notices"></cv-notice-stack>
+            <div id="chat-column">
+                <!-- Session/system notices at the top of the chat: a dead CLI process (with View logs),
+                     CLI informational advisories (a session model this version no longer knows), … .
+                     Turn-scoped ones (rate limit, uploads) live above the composer in cv-prompt: each
+                     stack owns its own queue and keeps only its own position. -->
+                <cv-notice-stack id="system-notices"></cv-notice-stack>
 
-            <div id="messages" aria-live="polite">
-                ${
-                    this._transcript.entries.length === 0 && !this._isBusy
-                        ? html`<cv-welcome></cv-welcome>`
-                        : nothing
-                }
-                ${this._exchanges.map((group) => this.renderExchange(group))}
-                ${
-                    // Only the main turn. Sub-agents outliving it are the chip's job: it sits in
-                    // the composer with a live count whether or not a turn is running, and it says
-                    // WHAT is working, which a spinner cannot. Lighting the spinner for them would
-                    // promise a reply that is not coming.
-                    this._isBusy && !this._awaitingUser
-                        ? html`<cv-spinner .status=${this._status}></cv-spinner>`
-                        : nothing
-                }
-                <!-- Last child of the scroller, stuck to its bottom edge: position:sticky keeps it
-                     in view without a wrapper. A wrapper would have been cleaner, but cv-app
-                     renders into the light DOM, and re-parenting #messages moves nodes Lit holds
-                     markers into: the next update then writes a property onto a node that is
-                     gone. -->
-                <fluent-button
-                    id="jump-to-bottom"
-                    shape="circular"
-                    size="small"
-                    icon-only
-                    data-tip="Jump to the latest"
-                    aria-label="Jump to the latest"
-                    ?hidden=${!this._showJump}
-                    ?data-unseen=${this._unseen}
-                    @click=${(): void => this._scrollToBottom()}
-                >
-                    ${unsafeHTML(ChevronDown16Regular)}
-                </fluent-button>
+                <div id="messages" aria-live="polite">
+                    ${
+                        this._transcript.entries.length === 0 && !this._isBusy
+                            ? html`<cv-welcome></cv-welcome>`
+                            : nothing
+                    }
+                    ${this._exchanges.map((group) => this.renderExchange(group))}
+                    ${
+                        // Only the main turn. Sub-agents outliving it are the pill's job: it sits in
+                        // the composer with a live count whether or not a turn is running, and its
+                        // drawer says WHAT is working, which a spinner cannot. Lighting the spinner
+                        // for them would promise a reply that is not coming.
+                        this._isBusy && !this._awaitingUser
+                            ? html`<cv-spinner .status=${this._status}></cv-spinner>`
+                            : nothing
+                    }
+                    <!-- Last child of the scroller, stuck to its bottom edge: position:sticky keeps it
+                         in view without a wrapper. A wrapper would have been cleaner, but cv-app
+                         renders into the light DOM, and re-parenting #messages moves nodes Lit holds
+                         markers into: the next update then writes a property onto a node that is
+                         gone. -->
+                    <fluent-button
+                        id="jump-to-bottom"
+                        shape="circular"
+                        size="small"
+                        icon-only
+                        data-tip="Jump to the latest"
+                        aria-label="Jump to the latest"
+                        ?hidden=${!this._showJump}
+                        ?data-unseen=${this._unseen}
+                        @click=${(): void => this._scrollToBottom()}
+                    >
+                        ${unsafeHTML(ChevronDown16Regular)}
+                    </fluent-button>
+                </div>
+
+                <div id="composer-area">
+                    <cv-permission-banner></cv-permission-banner>
+                    <cv-prompt></cv-prompt>
+                </div>
             </div>
 
-            <div id="composer-area">
-                <cv-permission-banner></cv-permission-banner>
-                <cv-prompt></cv-prompt>
-            </div>
+            <cv-agents-panel
+                .rows=${this._agentRows}
+                .shellTasks=${this._shellTasks}
+                .detail=${this._agentDetail}
+                .pendingToolUseId=${this._pendingToolUseId}
+                .sessionTitle=${this._sessionTitle}
+                .outcomeOf=${this._agentOutcomeOf}
+                .totalsOf=${this._agentTotalsOf}
+                ?open=${this._agentsOpen}
+                @toggle=${this._onAgentsDrawerToggle}
+                @agents-detail-change=${this._onAgentsDetailChange}
+            ></cv-agents-panel>
         `;
     }
 }

@@ -84,6 +84,7 @@ export type { SubagentProgressNotification } from './generated/SubagentProgressN
 export type { SubagentEndedNotification } from './generated/SubagentEndedNotification';
 export type { SubagentUpdatedNotification } from './generated/SubagentUpdatedNotification';
 export type { BackgroundTasksNotification } from './generated/BackgroundTasksNotification';
+export type { BackgroundTaskDto } from './generated/BackgroundTaskDto';
 export type { SubagentUsageDto } from './generated/SubagentUsageDto';
 
 /** Context compaction (`chat_compacted`, header-only: uuid/trigger/preTokens) and CLI process
@@ -128,6 +129,13 @@ export type { RemoteControlNotification } from './generated/RemoteControlNotific
 export type { ModelChangedNotification } from './generated/ModelChangedNotification';
 export type { PermissionModeChangedNotification } from './generated/PermissionModeChangedNotification';
 
+/** The session's title as the pane toolbar shows it (`chat_session_title`). Generated from C#
+ *  by TypeGen. */
+export type { SessionTitleNotification } from './generated/SessionTitleNotification';
+
+/** `chat_cleared`'s payload, when it has one: absent means another session. */
+export type { ClearedNotification } from './generated/ClearedNotification';
+
 /** A CLI-level error bubble (`cli_error`). Generated from C# by TypeGen. */
 export type { CliErrorNotification } from './generated/CliErrorNotification';
 
@@ -155,6 +163,8 @@ export type { HistoryEventDto } from './generated/HistoryEventDto';
 export type { GetHistoryResponse } from './generated/GetHistoryResponse';
 export type { HistoryLoadedNotification } from './generated/HistoryLoadedNotification';
 export type { GetSubagentResponse } from './generated/GetSubagentResponse';
+export type { ListSubagentsResponse } from './generated/ListSubagentsResponse';
+export type { SubagentSummaryDto } from './generated/SubagentSummaryDto';
 
 /** Prefill the composer (`ui_set_composer`). Generated from C# by TypeGen. */
 export type { SetComposerNotification } from './generated/SetComposerNotification';
@@ -244,6 +254,7 @@ export interface RewindPoint {
 export type { ToolOutputNotification } from './generated/ToolOutputNotification';
 export type { OpenPlanNotification } from './generated/OpenPlanNotification';
 export type { GetSubagentRequest } from './generated/GetSubagentRequest';
+export type { ListSubagentsRequest } from './generated/ListSubagentsRequest';
 export type { SubagentCancelNotification } from './generated/SubagentCancelNotification';
 export type { SubagentDetachNotification } from './generated/SubagentDetachNotification';
 export type { GetHistoryRequest } from './generated/GetHistoryRequest';
@@ -329,7 +340,11 @@ export interface Attachment {
  *  task_* events; removed on task_notification / result. */
 export interface SubagentTask {
     taskId: string;
+    /** The name the parent gave it, from task_started. Progress never overwrites it: the
+     *  description those events carry is what the agent is doing now (`activity`). */
     description: string;
+    /** What it is doing now, from task_progress / task_updated ("Wait 20 seconds"). */
+    activity?: string;
     toolUseId?: string;
     recentTools: string[]; // last 3 tool names: at(-1) is what it is doing now
     summary?: string;
@@ -478,15 +493,15 @@ export interface AskQuestion {
 }
 
 /** A tool row's nested children (the Agent tool's transcript today; the mechanism is generic).
- *  Memory-minimal: at most the 3 most-recent items are kept; expand fetches more lazily. */
+ *  Memory-minimal: at most the 3 most-recent items are kept until the drawer's detail opens the
+ *  agent and reads its whole file. Never drawn under the row: the detail is where they show. */
 export interface ToolChildren {
-    /** The kept child rows/messages (≤3 collapsed, the full list once "Show all" fetched). */
+    /** The kept child rows/messages (≤3, the full list while a detail holds the agent). */
     items: UiEntry[];
-    /** True once a 4th child arrived: more exist beyond the kept items. A flag, not a count:
-     *  the "…" only signals "more", never the number. */
+    /** True once a 4th child arrived: more exist beyond the kept items. */
     hasMore: boolean;
-    /** Show-all: `items` holds the full transcript and the view renders all of it, vs the
-     *  last-3 ring. Collapse ("Reduce") clears it. Distinct from the row's open/closed state. */
+    /** `items` holds the full transcript, not the last-3 ring: set while the drawer's detail
+     *  shows this agent, cleared when it leaves. */
     showAll: boolean;
 }
 

@@ -3,11 +3,14 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
+using Corsinvest.VisualStudio.Agents.Contracts;
 using Corsinvest.VisualStudio.Agents.Core.Client;
 using Corsinvest.VisualStudio.Agents.Helpers;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -708,9 +711,7 @@ internal sealed partial class SessionManager
                         if (string.IsNullOrEmpty(toolUseId)) { continue; }
                         // The agentId IS the file name (agent-<id>.meta.json): the same convention
                         // the transcript uses, so it can be opened straight away.
-                        var name = Path.GetFileNameWithoutExtension(file);   // agent-<id>.meta
-                        ctx._spawnedByToolUse[toolUseId] =
-                            name.Substring("agent-".Length, name.Length - "agent-".Length - ".meta".Length);
+                        ctx._spawnedByToolUse[toolUseId] = AgentIdFromMetaFile(file);
                     }
                     catch { /* a malformed sidecar only costs that one link */ }
                 }
@@ -733,12 +734,128 @@ internal sealed partial class SessionManager
         }
     }
 
-    /// <summary>Read a sub-agent transcript (subagents/agent-<agentId>.jsonl) into a HistoryPage,
-    /// same shape as ReadHistoryRaw. fullFile=false reads only the tail (enough for the last few
-    /// tools); true reads the whole file. Missing file or empty agentId → empty page (no throw).</summary>
-    public HistoryPage ReadSubagentHistory(string sessionId, string agentId, bool fullFile)
+    /// <summary>The id out of a sidecar path: agent-&lt;id&gt;.meta.json.</summary>
+    private static string AgentIdFromMetaFile(string file)
     {
-        using var _ = log.PerfSpan($"ReadSubagentHistory({agentId}, full={fullFile})");
+        var name = Path.GetFileNameWithoutExtension(file);   // agent-<id>.meta
+        return name.Substring("agent-".Length, name.Length - "agent-".Length - ".meta".Length);
+    }
+
+    /// <summary>A finished agent's tokens by transcript path, with the write time they were read
+    /// at: the list is asked for on every agent start and end, and a session can hold hundreds of
+    /// finished agents whose files no longer change. Static: the handler builds a SessionManager
+    /// per request, so an instance cache would start empty every time.</summary>
+    private static readonly ConcurrentDictionary<string, (DateTime LastWriteUtc, long? Tokens)> AgentTokensByPath =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The sub-agents of a session, one per subagents/agent-&lt;id&gt;.meta.json, oldest
+    /// first. Times are file attributes (the meta's creation, the transcript's last write); a
+    /// finished agent's transcript is opened for its tail window only, for the tokens. A malformed
+    /// sidecar is skipped; any other failure gives [].</summary>
+    public SubagentSummaryDto[] ListSubagents(string sessionId)
+    {
+        if (!IsSafePathToken(sessionId)) { return []; }
+        var dir = LongPath(Path.Combine(FolderFor(), sessionId, "subagents"));
+        if (!Directory.Exists(dir)) { return []; }
+        try
+        {
+            var result = new List<SubagentSummaryDto>();
+            foreach (var file in Directory.EnumerateFiles(dir, "agent-*.meta.json"))
+            {
+                try
+                {
+                    var meta = JObject.Parse(File.ReadAllText(file, Encoding.UTF8));
+                    var agentId = AgentIdFromMetaFile(file);
+                    var transcript = Path.Combine(dir, $"agent-{agentId}.jsonl");
+                    var hasTranscript = File.Exists(transcript);
+                    var lastWrite = hasTranscript ? File.GetLastWriteTimeUtc(transcript) : default;
+                    var finished = meta.Val("finished", false);
+                    result.Add(new SubagentSummaryDto
+                    {
+                        AgentId = agentId,
+                        ToolUseId = meta.Val("toolUseId", ""),
+                        ParentAgentId = meta.Val("parentAgentId", (string)null),
+                        Description = meta.Val("description", ""),
+                        AgentType = meta.Val("agentType", ""),
+                        SpawnDepth = meta.Val("spawnDepth", 1),
+                        Finished = finished,
+                        Stopped = meta.Val("stoppedByUser", false),
+                        // An agent that never finished has no total: the CLI reports none for it.
+                        Tokens = finished && hasTranscript ? CachedAgentTokens(transcript, lastWrite) : null,
+                        // The CLI rewrites the meta when the agent ends, so its creation time is the
+                        // end; the transcript is created when the agent starts.
+                        StartedAt = File.GetCreationTimeUtc(hasTranscript ? transcript : file)
+                            .ToString("o", CultureInfo.InvariantCulture),
+                        UpdatedAt = hasTranscript ? lastWrite.ToString("o", CultureInfo.InvariantCulture) : "",
+                    });
+                }
+                catch (Exception ex)
+                {
+                    log.Warn($"[sessions] skipped sub-agent {Path.GetFileName(file)}: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+            result.Sort((a, b) =>
+            {
+                var byStart = string.CompareOrdinal(a.StartedAt, b.StartedAt);
+                return byStart != 0 ? byStart : string.CompareOrdinal(a.AgentId, b.AgentId);
+            });
+            return [.. result];
+        }
+        catch (Exception ex) { log.LogException("SessionManager.ListSubagents", ex); return []; }
+    }
+
+    private long? CachedAgentTokens(string transcript, DateTime lastWriteUtc)
+    {
+        if (AgentTokensByPath.TryGetValue(transcript, out var hit) && hit.LastWriteUtc == lastWriteUtc)
+        {
+            return hit.Tokens;
+        }
+        var tokens = FinalAgentTokens(transcript);
+        AgentTokensByPath[transcript] = (lastWriteUtc, tokens);
+        return tokens;
+    }
+
+    /// <summary>What the CLI reports as an Agent run's tokens: input, cache and output of the last
+    /// assistant message, read from the transcript's tail window only. Null when the window holds
+    /// no assistant line, when that line does not parse (a line longer than the window, or one
+    /// still being written: an earlier one would understate the total), or when it counts zero.</summary>
+    internal static long? FinalAgentTokens(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var size = fs.Length;
+            if (size == 0) { return null; }
+            var lines = ReadWindow(fs, Math.Max(0, size - LiteReadWindowBytes), dropPartialFirstLine: size > LiteReadWindowBytes);
+            for (var i = lines.Length - 1; i >= 0; i--)
+            {
+                var line = lines[i];
+                // Not IsType: it reads the first "type" in the line, and a sub-agent's line puts
+                // "message" (with its own "type":"message") before the top-level one.
+                if (line.Length == 0 || line.IndexOf("\"assistant\"", StringComparison.Ordinal) < 0) { continue; }
+                JObject obj;
+                try { obj = JObject.Parse(line); }
+                catch { return null; }
+                if (obj.Val("type", "") != "assistant") { continue; }
+                var usage = obj["message"]?["usage"];
+                if (usage is null) { return null; }
+                var total = usage.Val("input_tokens", 0L)
+                          + usage.Val("cache_creation_input_tokens", 0L)
+                          + usage.Val("cache_read_input_tokens", 0L)
+                          + usage.Val("output_tokens", 0L);
+                return total > 0 ? total : (long?)null;
+            }
+            return null;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Read a whole sub-agent transcript (subagents/agent-<agentId>.jsonl) into a
+    /// HistoryPage, same shape as ReadHistoryRaw. Missing file or empty agentId → empty page (no throw).</summary>
+    public HistoryPage ReadSubagentHistory(string sessionId, string agentId)
+    {
+        using var _ = log.PerfSpan($"ReadSubagentHistory({agentId})");
         // agentId/sessionId reach here from the WebView; reject anything that isn't a
         // plain id token so they can't traverse out of the session dir into the path.
         if (!IsSafePathToken(sessionId) || !IsSafePathToken(agentId)) { return new HistoryPage { Messages = [] }; }
@@ -748,21 +865,17 @@ internal sealed partial class SessionManager
         if (!File.Exists(path)) { return new HistoryPage { Messages = [] }; }
         try
         {
-            // fullFile reads the whole transcript (expand "show all"): ReadWindow caps
-            // at LiteReadWindowBytes, which would silently drop the newest entries of a
-            // file larger than 64 KB. The tail path keeps the cheap 64 KB window.
-            string[] lines;
-            if (fullFile)
+            // The whole file, not ReadWindow: that caps at LiteReadWindowBytes, which would
+            // silently drop the newest entries of a file larger than 64 KB. FileShare.ReadWrite
+            // because the CLI may still be appending to a running agent's file.
+            var lines = new List<string>();
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(fs, Encoding.UTF8))
             {
-                lines = File.ReadAllLines(path, Encoding.UTF8);
+                string line;
+                while ((line = reader.ReadLine()) is not null) { lines.Add(line); }
             }
-            else
-            {
-                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                var size = fs.Length;
-                lines = ReadWindow(fs, Math.Max(0, size - LiteReadWindowBytes), dropPartialFirstLine: size > LiteReadWindowBytes);
-            }
-            return BuildHistoryPageFromLines(lines, SubagentContext.Read(dir, log));
+            return BuildHistoryPageFromLines([.. lines], SubagentContext.Read(dir, log));
         }
         catch (Exception ex) { log.LogException("SessionManager.ReadSubagentHistory", ex); return new HistoryPage { Messages = [] }; }
     }

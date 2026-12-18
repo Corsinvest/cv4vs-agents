@@ -32,11 +32,7 @@ internal sealed partial class WebViewMessageHandler
                     "sub-agent transcript unavailable (missing agentId or session)");
                 return;
             }
-            // Preview (chevron expand) reads only the tail window; full (Show all) reads the whole
-            // file. The WebView keeps the last 3 on preview and infers "…" from the row count, so no
-            // server-side HasMore is needed here.
-            var page = await Task.Run(() => Sessions.ReadSubagentHistory(
-                sessionId, agentId, fullFile: !subP.Preview));
+            var page = await Task.Run(() => Sessions.ReadSubagentHistory(sessionId, agentId));
             // Replay every message into typed events. No parentToolUseId here: the WebView routes
             // all children under the Agent found by agentId.
             var events = HistoryReplay.ReplayPage(page.Messages, AgentsOptions.Chat.PreviewLines);
@@ -46,6 +42,31 @@ internal sealed partial class WebViewMessageHandler
                 AgentId = agentId,
                 Events = [.. events],
                 HasMore = false,
+            });
+        }).FileAndForget(nameof(WebViewMessageHandler));
+    }
+
+    private void HandleListSubagents(JObject data, int? id)
+    {
+        if (id is not int reqId) { return; }
+        ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+        {
+            var req = data.ToObject<Contracts.ListSubagentsRequest>();
+            var sessionId = req.SessionId ?? client.SessionId;
+            if (string.IsNullOrEmpty(sessionId))
+            {
+                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                bridge.SendError(BridgeMessages.ToWebView.Chat.SubagentsListed, reqId,
+                    "sub-agent list unavailable (no session)");
+                return;
+            }
+            // The reader returns an empty list on error, so the page just sees no agents.
+            var agents = await Task.Run(() => Sessions.ListSubagents(sessionId));
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            bridge.SendResponse(BridgeMessages.ToWebView.Chat.SubagentsListed, reqId, new Contracts.ListSubagentsResponse
+            {
+                SessionId = sessionId,
+                Agents = agents,
             });
         }).FileAndForget(nameof(WebViewMessageHandler));
     }

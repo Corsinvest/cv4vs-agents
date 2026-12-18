@@ -62,3 +62,9 @@ export function closeTopDialog(): boolean {
     }
     return false;
 }
+
+/** Whether a registered dialog is open: a real Esc reaches window listeners before the dialog's
+ *  own cancel, so a handler under it must check this to leave that Esc to the dialog. */
+export function hasOpenDialog(): boolean {
+    return openDialogs.length > 0;
+}

@@ -67,6 +67,7 @@ export const Msg = {
             getStats: 'get_chat_stats',
             startStatsIndex: 'start_stats_index',
             getSubagent: 'get_subagent',
+            listSubagents: 'list_subagents',
             subagentCancel: 'subagent_cancel',
             subagentDetach: 'subagent_detach',
             getCompactSummary: 'get_compact_summary',
@@ -134,6 +135,7 @@ export const Msg = {
             remoteControl: 'chat_remote_control',
             models: 'chat_models',
             subagentLoaded: 'subagent_loaded',
+            subagentsListed: 'subagents_listed',
             subagentStarted: 'subagent_started',
             subagentProgress: 'subagent_progress',
             subagentEnded: 'subagent_ended',
@@ -141,6 +143,7 @@ export const Msg = {
             subagentUpdated: 'subagent_updated',
             backgroundTasks: 'background_tasks',
             compactSummaryResult: 'compact_summary_result',
+            sessionTitle: 'chat_session_title',
         },
         ui: {
             init: 'ui_init',

@@ -18,6 +18,7 @@ import type {
     ToolOutputNotification,
     OpenPlanNotification,
     AgentRunTotalsDto,
+    SubagentDetachNotification,
 } from '../../core/types';
 
 // eslint-disable-next-line no-control-regex
@@ -81,14 +82,8 @@ export class BridgeToolHost implements ToolHost {
     get elapsedSec(): number {
         return this.row.elapsedSec;
     }
-    renderChildren() {
-        return this.row.renderChildren();
-    }
-    componentHeaderActions() {
-        return this.row.componentHeaderActions();
-    }
-    get childCount(): number {
-        return this.row.childCount;
+    get lastChildTool(): string {
+        return this.row.lastChildTool;
     }
     get clipsOutput(): boolean {
         return this.row.clipsOutput;
@@ -99,6 +94,16 @@ export class BridgeToolHost implements ToolHost {
 
     toggleExpanded(): void {
         this.row.toggleExpanded();
+    }
+
+    openAgent(): void {
+        this.row.openAgent();
+    }
+
+    detachAgent(toolUseId: string): void {
+        bridge.sendNotification<SubagentDetachNotification>(Msg.fromWebView.chat.subagentDetach, {
+            toolUseId,
+        });
     }
 
     openFile(filePath: string, startLine = 0, endLine = 0): void {
@@ -131,7 +136,9 @@ export class BridgeToolHost implements ToolHost {
         // does not cross the bridge again on every click.
         bridge.sendNotification<DiffDialogNotification>(Msg.fromWebView.open.diffDialog, {
             toolUseId: this.toolUseId,
-            agentId: this.agentId,
+            // The transcript that holds this edit: a sub-agent's own file when the row is one of
+            // its steps, never the row's agentId, which only an Agent row has.
+            agentId: this.containerAgentId,
         });
     }
 

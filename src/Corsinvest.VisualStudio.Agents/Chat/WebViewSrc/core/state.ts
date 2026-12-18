@@ -15,6 +15,7 @@ import type {
     PendingPermission,
     PermissionMode,
     SlashCommandDto,
+    SubagentSummaryDto,
     SubagentTask,
     Theme,
     VsOptionsDto,
@@ -63,6 +64,8 @@ export interface AppState {
     initialized: boolean;
     // Active sub-agents, mirrored from cv-app's Map for cross-component access.
     subagentTasks: SubagentTask[];
+    // Background shell commands running, for the pill: they open the drawer as agents do.
+    shellTaskCount: number;
     // Uuids of messages sent while a turn was running and not read by the CLI yet. Mirrored from
     // pendingPrompts, which keeps the payloads themselves (text + attachments): cv-app needs only
     // the uuids, to fade a bubble the model does not have yet and draw it below the reply.
@@ -77,6 +80,9 @@ export interface AppState {
     oldestLoadedOffset: number;
     hasMoreHistory: boolean;
     loadingOlder: boolean;
+
+    // Sub-agents the session had on disk, listed when it loads or resumes (empty until then).
+    pastSubagents: SubagentSummaryDto[];
 
     // Token usage of the most recent main-thread assistant message (NOT
     // sub-agents), in the CLI wire format. `null` until the first one arrives.
@@ -198,12 +204,14 @@ const _impl = new StoreImpl<AppState>({
     pendingPermission: null,
     initialized: false,
     subagentTasks: [],
+    shellTaskCount: 0,
     queuedUuids: [],
 
     currentSessionId: null,
     oldestLoadedOffset: -1,
     hasMoreHistory: false,
     loadingOlder: false,
+    pastSubagents: [],
     contextUsage: null,
     cacheAnchorMs: null,
     cacheCompactedMs: null,

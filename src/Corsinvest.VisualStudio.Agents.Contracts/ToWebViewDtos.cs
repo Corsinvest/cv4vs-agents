@@ -160,6 +160,30 @@ public class SubagentUsageDto
     public long DurationMs { get; set; }
 }
 
+/// <summary>One sub-agent of a session, read from its subagents/agent-&lt;id&gt;.meta.json sidecar.
+/// Times come from file attributes, never from the transcript content.</summary>
+public class SubagentSummaryDto
+{
+    public string AgentId { get; set; } = "";
+    public string ToolUseId { get; set; } = "";
+    /// <summary>Null at depth 1.</summary>
+    public string ParentAgentId { get; set; }
+    public string Description { get; set; } = "";
+    public string AgentType { get; set; } = "";
+    public int SpawnDepth { get; set; } = 1;
+    public bool Finished { get; set; }
+    /// <summary>The user stopped it (meta stoppedByUser): such an agent never gets finished.</summary>
+    public bool Stopped { get; set; }
+    /// <summary>agent-&lt;id&gt;.jsonl CreationTimeUtc (meta.json when there is no transcript), ISO 8601.</summary>
+    public string StartedAt { get; set; } = "";
+    /// <summary>agent-&lt;id&gt;.jsonl LastWriteTimeUtc, ISO 8601; empty when there is no transcript.</summary>
+    public string UpdatedAt { get; set; } = "";
+    /// <summary>The figure the CLI reports as the run's total: the usage of the transcript's last
+    /// assistant message. Null for an unfinished agent and when the tail window holds no readable
+    /// one: the drawer then shows nothing.</summary>
+    public long? Tokens { get; set; }
+}
+
 /// <summary>A sub-agent started (subagent_started).</summary>
 public class SubagentStartedNotification
 {
@@ -187,16 +211,33 @@ public class SubagentEndedNotification
     public string Status { get; set; }
 }
 
-/// <summary>Which sub-agents are running in the background, as ids (background_tasks_changed).
-/// <para>Ids only, deliberately: the rows themselves (description, tools, tokens, duration)
-/// come from the task_started/task_progress pair and are already tracked. This says which of
-/// those to file under "background", nothing more.</para>
+/// <summary>One entry of the CLI's background task list (background_tasks_changed).</summary>
+public class BackgroundTaskDto
+{
+    public string TaskId { get; set; } = "";
+    /// <summary>The CLI's own value: "local_bash" for a shell command, "local_agent" for a
+    /// sub-agent, passed through so a type added later reaches the WebView unchanged.</summary>
+    public string TaskType { get; set; } = "";
+    public string Description { get; set; } = "";
+    /// <summary>The tool call that launched it, from its task_started: the list itself does not
+    /// carry it. Null for a task that started before this process saw it.</summary>
+    public string ToolUseId { get; set; }
+    /// <summary>Milliseconds since the epoch, 0 when the CLI sent none.</summary>
+    public long StartTime { get; set; }
+}
+
+/// <summary>What is running in the background (background_tasks_changed).
+/// <para>TaskIds is every id of the list: for a sub-agent the row itself (description, tools,
+/// tokens, duration) comes from the task_started/task_progress pair and is already tracked, so
+/// this only says which of those to file under "background". Tasks is the same list whole, for
+/// the tasks no other message describes: background shell commands.</para>
 /// <para>REPLACE semantics: the whole set every time, so the receiver swaps rather than merges.
 /// Empty means none. The CLI emits nothing at startup, so an empty set is also the right state
 /// after a restart.</para></summary>
 public class BackgroundTasksNotification
 {
     public string[] TaskIds { get; set; } = [];
+    public BackgroundTaskDto[] Tasks { get; set; } = [];
 }
 
 /// <summary>A change to a sub-agent already being tracked (task_updated): a new status, or a
@@ -371,6 +412,22 @@ public class ModelChangedNotification
     public string Model { get; set; }
 }
 
+/// <summary>The transcript is cleared (chat_cleared). Sent without a payload too: a missing one
+/// means another session.</summary>
+public class ClearedNotification
+{
+    /// <summary>The same session is about to be read back (an Options re-render, the session
+    /// already open picked again): what the WebView keeps per session stays.</summary>
+    public bool SameSession { get; set; }
+}
+
+/// <summary>The pane's session title changed (chat_session_title): the name the toolbar shows,
+/// null for a session that has none yet.</summary>
+public class SessionTitleNotification
+{
+    public string Title { get; set; }
+}
+
 /// <summary>The permission mode changed (cli_permission_mode_changed).</summary>
 public class PermissionModeChangedNotification
 {
@@ -476,6 +533,14 @@ public class GetSubagentResponse
     public string AgentId { get; set; }
     public HistoryEventDto[] Events { get; set; }
     public bool HasMore { get; set; }
+}
+
+/// <summary>A session's past sub-agents (subagents_listed), echoing the session they belong to so
+/// the page can drop a reply for a session it has since left.</summary>
+public class ListSubagentsResponse
+{
+    public string SessionId { get; set; } = "";
+    public SubagentSummaryDto[] Agents { get; set; } = [];
 }
 
 /// <summary>A compaction's full summary text on expand (compact_summary_result).</summary>

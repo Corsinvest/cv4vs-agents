@@ -104,7 +104,9 @@ public partial class ChatPaneControl : PaneControlBase
         if (string.IsNullOrEmpty(sessionId) || _client == null) { return; }
         // Clear first, on the click itself: the read below is off-thread now, and the transcript
         // would otherwise sit there showing the old session while the new one loads.
-        _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared, null);
+        // Never SameSession, even when the pick is the session on screen: reopening it from the
+        // history is a fresh start, and the drawer closes as for any other.
+        _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared, new Contracts.ClearedNotification());
         AbandonTurnState();
         // Two picks in a row are two reads in flight, finishing in whatever order the file sizes
         // decide rather than in click order.
@@ -327,6 +329,10 @@ public partial class ChatPaneControl : PaneControlBase
     // Session id we've already tried to auto-title, so we ask the CLI only once.
     private string _titledSessionId;
     private bool _initialized;
+    // task_id to the tool call that launched it, from task_started; per process.
+    private readonly Dictionary<string, string> _taskToolUseIds = new(StringComparer.Ordinal);
+    // The last background task list sent, re-sent when a listed task's task_started arrives late.
+    private Contracts.BackgroundTaskDto[] _backgroundTasks = [];
     // The three axes of "what is this pane doing". Independent on purpose: a turn can end while
     // background agents keep running, and a permission can be pending while they do. Written only
     // through the properties below, so no caller has to remember to tell anyone.
@@ -379,6 +385,7 @@ public partial class ChatPaneControl : PaneControlBase
     // When set (by PaneLauncher before the pane loads), this pane opens ON this
     // session instead of a fresh one, used to land a fork in its own pane.
     private string _startupSessionId;
+
     // What to put in the composer once the pane loads: a fork's forked-at message, or what a
     // context-menu entry had for a chat that was not open yet.
     private Contracts.SetComposerNotification _startupComposer;
@@ -469,6 +476,9 @@ public partial class ChatPaneControl : PaneControlBase
             _bridge = new WebViewBridge(WebView, Dispatcher, _log);
             // Before the page can load, not in EnsureClient: a message with no subscriber is lost.
             _bridge.MessageReceived += OnBridgeMessage;
+            // The agents drawer names its root after the session: queued until the page is ready.
+            SessionTitleChanged += OnSessionTitleChanged;
+            SendSessionTitle();
 
             using (OutputWindowLogger.Global.PerfSpan("WebView.Init"))
             {
@@ -494,12 +504,19 @@ public partial class ChatPaneControl : PaneControlBase
             await InitAsync();
         }).FileAndForget(nameof(ChatPaneControl));
 
+    private void OnSessionTitleChanged(object sender, EventArgs e) => SendSessionTitle();
+
+    private void SendSessionTitle()
+        => _bridge?.Send(BridgeMessages.ToWebView.Chat.SessionTitle,
+                         new Contracts.SessionTitleNotification { Title = SessionTitle });
+
     /// <summary>Kind-specific release (the base handles _disposed guard, solution-events
     /// unadvise, and the registry drop). Unhook the theme + static Options subscriptions and
     /// dispose the client and the WebView. The IdeContextService singleton is owned by the package
     /// (McpServerHost lifetime): only unhook our handler, don't dispose it.</summary>
     protected override void DisposeCore()
     {
+        SessionTitleChanged -= OnSessionTitleChanged;
         VSColorTheme.ThemeChanged -= OnVsThemeChanged;
         AgentsOptions.Applied -= OnOptionsApplied;
         AgentsOptions.ViewModeChanged -= OnViewModeChanged;
@@ -629,7 +646,8 @@ public partial class ChatPaneControl : PaneControlBase
                     _log.Debug(() => $"[chat] turn started while reading {sid}: transcript left alone");
                     return;
                 }
-                _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared, null);
+                _bridge?.Send(BridgeMessages.ToWebView.Chat.Cleared,
+                              new Contracts.ClearedNotification { SameSession = true });
                 SendHistoryPage(page, sid);
             }
             catch (Exception ex)
