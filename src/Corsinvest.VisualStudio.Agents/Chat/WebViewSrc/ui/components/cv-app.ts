@@ -108,6 +108,7 @@ import type {
     HistoryEventDto,
     HistoryLoadedNotification,
     NoticeNotification,
+    SetSideQuestionDraftNotification,
     CliExitedNotification,
     RemoteControlNotification,
     SessionTitleNotification,
@@ -422,6 +423,19 @@ export class CvApp extends LitElement {
                     sticky: !!d.sticky,
                 });
             }),
+        );
+
+        // "Ask side question about reply text" from the context menu: the quote goes into the
+        // side question's draft and its tab opens, nothing is asked yet.
+        this._offs.push(
+            bridge.onNotification<SetSideQuestionDraftNotification>(
+                Msg.toWebView.ui.setSideQuestionDraft,
+                (d) => {
+                    if (d?.text) {
+                        this.openSideQuestion(undefined, d.text);
+                    }
+                },
+            ),
         );
 
         // The CLI process died: a sticky error with a "View logs" action, cleared when it restarts.

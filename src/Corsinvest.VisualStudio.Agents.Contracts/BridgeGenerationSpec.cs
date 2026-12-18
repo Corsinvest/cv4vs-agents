@@ -91,6 +91,7 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<ClearedNotification>();
         AddInterface<SessionTitleNotification>().Member(x => nameof(x.Title)).Null();
         AddInterface<PermissionModeChangedNotification>();
+        AddInterface<SetSideQuestionDraftNotification>();
         AddInterface<SetComposerNotification>().Member(x => nameof(x.Mentions)).Null();
         AddInterface<ComposerMention>()
             .Member(x => nameof(x.StartLine)).Null()

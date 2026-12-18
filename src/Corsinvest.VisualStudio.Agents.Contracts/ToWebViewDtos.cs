@@ -561,6 +561,13 @@ public class GetCompactSummaryResponse
     public string Summary { get; set; } = "";
 }
 
+/// <summary>A quote for the side question's draft (ui_set_side_question_draft): the reply-text
+/// menu's "Ask side question". Appended under the draft, never sent.</summary>
+public class SetSideQuestionDraftNotification
+{
+    public string Text { get; set; }
+}
+
 /// <summary>Prefill the composer textbox (ui_set_composer): the startup prompt.</summary>
 public class SetComposerNotification
 {

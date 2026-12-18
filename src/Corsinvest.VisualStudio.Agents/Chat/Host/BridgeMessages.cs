@@ -282,6 +282,8 @@ internal static class BridgeMessages
             public const string FocusInput = "ui_focus_input";
             /// <summary>Pre-fill the composer with text (the forked-at message), focused and ready to send.</summary>
             public const string SetComposer = "ui_set_composer";
+            /// <summary>Quote reply text into the side question's draft and open its tab.</summary>
+            public const string SetSideQuestionDraft = "ui_set_side_question_draft";
             /// <summary>Esc pressed: VS routed its Cancel command to the pane (ChatPaneWindow
             /// claims it so VS doesn't move focus to an open editor). The WebView decides:
             /// stop generation if busy, close an open menu, else no-op.</summary>

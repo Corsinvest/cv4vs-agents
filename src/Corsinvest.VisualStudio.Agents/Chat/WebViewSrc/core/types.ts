@@ -171,6 +171,7 @@ export type { SubagentSummaryDto } from './generated/SubagentSummaryDto';
 
 /** Prefill the composer (`ui_set_composer`). Generated from C# by TypeGen. */
 export type { SetComposerNotification } from './generated/SetComposerNotification';
+export type { SetSideQuestionDraftNotification } from './generated/SetSideQuestionDraftNotification';
 
 /** A key the host claimed for us (`ui_host_key`). Generated from C# by TypeGen. */
 export type { HostKeyNotification } from './generated/HostKeyNotification';

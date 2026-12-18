@@ -223,9 +223,10 @@ internal sealed partial class WebViewBridge(Microsoft.Web.WebView2.Wpf.WebView2C
     }
 
     /// <summary>"Quote reply" under Copy, on selected text outside the composer: the text goes to
-    /// the composer as a Markdown quote, below whatever it holds. Takes the caller's list: each
-    /// read of args.MenuItems is a wrapper of its own, and an item inserted through a second one
-    /// is lost to the first.</summary>
+    /// the composer as a Markdown quote, below whatever it holds. Then "Ask side question about
+    /// reply text": the same quote into the side question's draft, its tab opened, nothing sent.
+    /// Takes the caller's list: each read of args.MenuItems is a wrapper of its own, and an item
+    /// inserted through a second one is lost to the first.</summary>
     private void AddQuoteItem(CoreWebView2ContextMenuTarget target,
                               System.Collections.Generic.IList<CoreWebView2ContextMenuItem> items)
     {
@@ -239,8 +240,15 @@ internal sealed partial class WebViewBridge(Microsoft.Web.WebView2.Wpf.WebView2C
         item.CustomItemSelected += (_, _) => Send(BridgeMessages.ToWebView.Ui.SetComposer,
                                                   new Contracts.SetComposerNotification { Text = QuoteMarkdown(text), Append = true });
 
+        var side = webView.CoreWebView2.Environment.CreateContextMenuItem(
+            "Ask side question about reply text", null, CoreWebView2ContextMenuItemKind.Command);
+        side.CustomItemSelected += (_, _) => Send(BridgeMessages.ToWebView.Ui.SetSideQuestionDraft,
+                                                  new Contracts.SetSideQuestionDraftNotification { Text = QuoteMarkdown(text) });
+
         var copy = items.Select((it, i) => (it, i)).FirstOrDefault(x => x.it.Name == "copy");
-        items.Insert(copy.it is not null ? copy.i + 1 : items.Count, item);
+        var at = copy.it is not null ? copy.i + 1 : items.Count;
+        items.Insert(at, item);
+        items.Insert(at + 1, side);
     }
 
     /// <summary>Every line behind `> `, a blank one as a bare `>` so the quote stays one block.</summary>

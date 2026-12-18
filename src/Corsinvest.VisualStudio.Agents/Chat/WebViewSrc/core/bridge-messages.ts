@@ -153,6 +153,7 @@ export const Msg = {
             themeChanged: 'ui_theme_changed',
             focusInput: 'ui_focus_input',
             setComposer: 'ui_set_composer',
+            setSideQuestionDraft: 'ui_set_side_question_draft',
             escape: 'ui_escape',
             hostKey: 'ui_host_key',
             filesDropped: 'ui_files_dropped',
