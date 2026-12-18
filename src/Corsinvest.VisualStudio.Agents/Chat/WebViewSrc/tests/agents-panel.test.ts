@@ -16,7 +16,6 @@ import {
     detailRefreshTargets,
     detachTarget,
     detailStackDiff,
-    earlierLabel,
     isTaskRunning,
     mergeAgentSteps,
     pageBackUntil,
@@ -41,6 +40,7 @@ const past = (agentId: string, o: Partial<SubagentSummaryDto> = {}): SubagentSum
     agentType: 'general-purpose',
     spawnDepth: 0,
     finished: true,
+    stopped: false,
     startedAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:01:00Z',
     ...o,
@@ -737,7 +737,7 @@ test('topLevelToolId: the row itself, or the top-level ancestor of a nested one'
     assert.equal(topLevelToolId(list, 'missing'), null);
 });
 
-test('tree: one list, top level oldest first, a running child under its finished parent', () => {
+test('tree: finished agents most recent first, a running child under its finished parent', () => {
     const r = buildAgentRows(
         [task('t2', { toolUseId: 'tu-b', startedAt: Date.parse('2026-01-01T00:05:00Z') })],
         [
@@ -749,9 +749,39 @@ test('tree: one list, top level oldest first, a running child under its finished
     assert.deepEqual(
         r.map((x) => [x.key, x.depth]),
         [
-            ['tu-c', 0],
             ['tu-a', 0],
             ['tu-b', 1],
+            ['tu-c', 0],
+        ],
+    );
+});
+
+test('tree: running on top oldest first, then failed, then the rest by latest end', () => {
+    const at = (m: number) => `2026-01-01T00:${String(m).padStart(2, '0')}:00Z`;
+    const r = buildAgentRows(
+        [
+            task('r2', { toolUseId: 'tu-r2', startedAt: Date.parse(at(9)) }),
+            task('r1', { toolUseId: 'tu-r1', startedAt: Date.parse(at(3)) }),
+            task('f', { toolUseId: 'tu-f', status: 'failed', startedAt: Date.parse(at(1)) }),
+        ],
+        [
+            past('d1', { startedAt: at(1), updatedAt: at(4) }),
+            past('d2', { startedAt: at(2), updatedAt: at(8) }),
+        ],
+    );
+    assert.deepEqual(
+        r.map((x) => x.key),
+        ['tu-r1', 'tu-r2', 'tu-f', 'tu-d2', 'tu-d1'],
+    );
+});
+
+test('tree: a past agent the user stopped carries the stopped outcome', () => {
+    const r = buildAgentRows([], [past('s', { finished: false, stopped: true }), past('d')]);
+    assert.deepEqual(
+        r.map((x) => [x.key, x.outcome]),
+        [
+            ['tu-d', undefined],
+            ['tu-s', 'stopped'],
         ],
     );
 });
@@ -789,7 +819,7 @@ test('agentStatusText: tool and activity, the status verb dropped, no tool twice
     assert.equal(agentStatusText(r({}), 'running'), 'Working');
     assert.equal(agentStatusText(row('a'), 'failed'), 'Failed');
     assert.equal(agentStatusText(row('a'), 'stopped'), 'Stopped');
-    assert.equal(agentStatusText(row('a'), 'done'), '');
+    assert.equal(agentStatusText(row('a'), 'done'), 'Finished');
 });
 
 /** Finished top-level agents f1..fN, ended in that order, then whatever `extra` adds. */
@@ -801,57 +831,126 @@ const finishedTops = (n: number, extra: AgentRow[] = []): AgentRow[] => [
 ];
 
 const listKeys = (parts: ReturnType<typeof agentList>): string[] => [
-    ...parts.rows.map((t) => t.row.key),
-    ...(parts.earlier
-        ? [`earlier:${parts.earlier.count}`, ...parts.earlier.rows.map((t) => t.row.key)]
-        : []),
+    `running:${parts.running.count}`,
+    ...parts.running.rows.map((t) => t.row.key),
+    `bg:${parts.background.count}`,
+    ...parts.background.rows.map((t) => t.row.key),
+    `done:${parts.done.count}`,
+    ...parts.done.rows.map((t) => t.row.key),
 ];
 
-test('agentList: three finished or fewer, no section', () => {
-    assert.deepEqual(listKeys(agentList(finishedTops(3), new Map())), ['f1', 'f2', 'f3']);
-    assert.deepEqual(agentList([], new Map()), { rows: [], earlier: null });
+test('agentList: no agents, two empty groups', () => {
+    assert.deepEqual(listKeys(agentList([], new Map())), ['running:0', 'bg:0', 'done:0']);
 });
 
-test('agentList: older finished agents move to the earlier section, oldest first', () => {
-    const parts = agentList(finishedTops(5), new Map());
-    assert.deepEqual(listKeys(parts), ['f3', 'f4', 'f5', 'earlier:2', 'f1', 'f2']);
-});
-
-test('agentList: a running agent always stays in the tree, wherever it sits in time', () => {
-    const tree = finishedTops(5);
-    tree.splice(1, 0, row('r', { running: true, startedAt: 5 }));
+test('agentList: running oldest start first, done newest end first', () => {
+    const tree = [
+        ...finishedTops(3),
+        row('r2', { running: true, startedAt: 50 }),
+        row('r1', { running: true, startedAt: 40 }),
+        row('x', { startedAt: 1, endedAt: 20, outcome: 'failed' }),
+        row('s', { startedAt: 1, endedAt: 30, outcome: 'stopped' }),
+    ];
     assert.deepEqual(listKeys(agentList(tree, new Map())), [
-        'r',
+        'running:2',
+        'r1',
+        'r2',
+        'bg:0',
+        'done:5',
+        's',
         'f3',
-        'f4',
-        'f5',
-        'earlier:2',
-        'f1',
+        'x',
         'f2',
+        'f1',
     ]);
 });
 
-test('agentList: the section counts nested agents; a running child keeps its branch in the tree', () => {
-    const tree = finishedTops(4, []);
-    tree.splice(1, 0, row('k1', { depth: 1, parentKey: 'f1', startedAt: 1, endedAt: 2 }));
-    // k1's branch is closed by default (nothing runs): counted, not listed.
-    assert.deepEqual(listKeys(agentList(tree, new Map())), ['f2', 'f3', 'f4', 'earlier:2', 'f1']);
-    // Opened, its child shows under it in the section.
-    assert.deepEqual(listKeys(agentList(tree, new Map([['f1', true]]))), [
-        'f2',
-        'f3',
-        'f4',
-        'earlier:2',
-        'f1',
+test('agentList: a running child keeps its finished parent in Running, whole branch', () => {
+    const tree = [
+        row('p', { startedAt: 0, endedAt: 5 }),
+        row('k1', { depth: 1, parentKey: 'p', running: true, startedAt: 1 }),
+        row('k2', { depth: 1, parentKey: 'p', startedAt: 1, endedAt: 2 }),
+        row('f', { startedAt: 3, endedAt: 4 }),
+    ];
+    // A running descendant opens its branch by default.
+    assert.deepEqual(listKeys(agentList(tree, new Map())), [
+        'running:1',
+        'p',
         'k1',
+        'k2',
+        'bg:0',
+        'done:1',
+        'f',
     ]);
-    tree[1].running = true;
-    assert.deepEqual(listKeys(agentList(tree, new Map())), ['f1', 'k1', 'f2', 'f3', 'f4']);
+    // Once it ends the branch moves to Done at once, collapsed as any finished branch.
+    tree[1].running = false;
+    tree[1].endedAt = 6;
+    assert.deepEqual(listKeys(agentList(tree, new Map())), [
+        'running:0',
+        'bg:0',
+        'done:4',
+        'p',
+        'f',
+    ]);
 });
 
-test('earlierLabel: singular and plural', () => {
-    assert.equal(earlierLabel(1), '1 earlier agent');
-    assert.equal(earlierLabel(3), '3 earlier agents');
+test('agentList: a stopped agent leaves Running at once', () => {
+    const tree = [
+        row('c', { running: true, startedAt: 4 }),
+        row('d', { running: true, startedAt: 5 }),
+        row('a', { startedAt: 1, endedAt: 2 }),
+    ];
+    assert.deepEqual(listKeys(agentList(tree, new Map())), [
+        'running:2',
+        'c',
+        'd',
+        'bg:0',
+        'done:1',
+        'a',
+    ]);
+    tree[0] = row('c', { startedAt: 4, endedAt: 9, outcome: 'stopped' });
+    assert.deepEqual(listKeys(agentList(tree, new Map())), [
+        'running:1',
+        'd',
+        'bg:0',
+        'done:2',
+        'c',
+        'a',
+    ]);
+});
+
+test('agentList: background agents get their own group, a running child decides the branch', () => {
+    const tree = [
+        row('w1', { running: true, startedAt: 5 }),
+        row('b2', { running: true, background: true, startedAt: 9 }),
+        row('b1', { running: true, background: true, startedAt: 3 }),
+        row('p', { startedAt: 0, endedAt: 2 }),
+        row('k', { depth: 1, parentKey: 'p', running: true, background: true, startedAt: 1 }),
+        row('q', { startedAt: 1, endedAt: 2 }),
+        row('kq', { depth: 1, parentKey: 'q', running: true, startedAt: 1 }),
+        row('f', { startedAt: 0, endedAt: 1 }),
+    ];
+    assert.deepEqual(listKeys(agentList(tree, new Map())), [
+        'running:2',
+        'q',
+        'kq',
+        'w1',
+        'bg:3',
+        'p',
+        'k',
+        'b1',
+        'b2',
+        'done:1',
+        'f',
+    ]);
+    // "Run in background" moves an agent across at once.
+    tree[0].background = true;
+    assert.deepEqual(listKeys(agentList(tree, new Map())).slice(0, 4), [
+        'running:1',
+        'q',
+        'kq',
+        'bg:4',
+    ]);
 });
 
 test('detachTarget: only a running foreground agent with a toolUseId', () => {

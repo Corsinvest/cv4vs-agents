@@ -11,6 +11,7 @@ export interface SubagentSummaryDto {
     agentType: string;
     spawnDepth: number;
     finished: boolean;
+    stopped: boolean;
     startedAt: string;
     updatedAt: string;
     tokens?: number;

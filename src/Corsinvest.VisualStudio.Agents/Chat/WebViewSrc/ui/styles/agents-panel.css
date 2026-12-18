@@ -41,7 +41,9 @@ cv-agents-panel[overlay] {
     touch-action: none;
     outline: none;
 }
+/* Lit while pointed at, dragged or reached by Tab; never left lit by a click elsewhere. */
 .cv-agents-resizer:hover,
+.cv-agents-resizer.dragging,
 .cv-agents-resizer:focus-visible {
     background: var(--colorBrandStroke1);
 }
@@ -87,8 +89,12 @@ cv-agents-panel[overlay] {
     color: var(--colorStatusDangerForeground1, #d13438);
 }
 
-/* "78 agents", over the session row. */
+/* "78 agents", over the session row, with Stop all at the end while anything runs. */
 .cv-agents-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 24px;
     padding: 2px 4px 6px;
     color: var(--colorNeutralForeground3);
     font-variant-numeric: tabular-nums;
@@ -120,51 +126,55 @@ cv-agents-panel[overlay] {
     padding: 2px 0 2px 35px;
 }
 
-/* A section of the list under the tree (the earlier agents, later the background tasks): a
- * full-width rule, then a title in the "78 agents" header's look. A flat button, not a box: it
- * reads as a title, and is a button only for the keyboard and aria-expanded. */
-.cv-agents-section {
-    margin-top: 8px;
-    border-top: 1px solid var(--colorNeutralStroke2);
-    padding-top: 4px;
-}
-.cv-agents-section-toggle {
+/* A group's title under the session ("Running · 2", "Done · 5"): small and grey, on the tree's
+ * guide. Done's is a flat button, not a box: it reads as a title, and is a button only for the
+ * keyboard and aria-expanded. */
+.cv-agents-group-head {
     display: flex;
     align-items: center;
     gap: 2px;
     width: 100%;
     margin: 0;
-    padding: 2px 4px 2px 0;
+    padding: 4px 4px 2px 0;
     border: none;
     border-radius: var(--borderRadiusMedium);
     background: none;
     color: var(--colorNeutralForeground3);
     font: inherit;
+    font-size: var(--fontSizeBase100);
     font-variant-numeric: tabular-nums;
     text-align: start;
+}
+/* An always-open group's stand-in for Done's chevron, so the titles line up. */
+.cv-agents-group-space {
+    flex-shrink: 0;
+    width: 16px;
+}
+.cv-agents-group-toggle {
     cursor: pointer;
 }
-.cv-agents-section-toggle:hover {
+.cv-agents-group-toggle:hover {
     background-color: var(--colorSubtleBackgroundHover);
 }
-.cv-agents-section-toggle:focus {
+.cv-agents-group-toggle:focus:not(:focus-visible) {
     outline: none;
+    box-shadow: none;
 }
-.cv-agents-section-toggle:focus-visible {
+.cv-agents-group-toggle:focus-visible {
     outline: 2px solid var(--colorStrokeFocus2);
     outline-offset: -2px;
 }
 /* The chevron where a row's twisty sits, turning the same way. */
-.cv-agents-section-toggle > .cv-icon {
+.cv-agents-group-toggle > .cv-icon {
     flex-shrink: 0;
     margin-inline: 1px; /* 16px wide, as the twisty */
     transition: transform var(--durationFaster) var(--curveEasyEase);
 }
-.cv-agents-section-toggle[aria-expanded='true'] > .cv-icon {
+.cv-agents-group-toggle[aria-expanded='true'] > .cv-icon {
     transform: rotate(90deg);
 }
 @media (prefers-reduced-motion: reduce) {
-    .cv-agents-section-toggle > .cv-icon {
+    .cv-agents-group-toggle > .cv-icon {
         transition: none;
     }
 }
@@ -186,13 +196,14 @@ cv-agents-panel[overlay] {
 }
 /* The running colour without the blink: a count, not something alive. */
 .cv-agents-dot.working {
-    color: var(--colorBrandBackground);
+    color: var(--colorBrandForeground1);
 }
 
 /* The whole row opens the agent's detail (its `>` is the keyboard's way in). */
+/* The buttons sit in the middle of the two lines; the twisty and the dot stay on the name's line. */
 .cv-agents-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 6px;
     padding: 4px 2px 4px 0;
     border-radius: var(--borderRadiusMedium);
@@ -200,6 +211,11 @@ cv-agents-panel[overlay] {
 }
 .cv-agents-row:hover {
     background-color: var(--colorSubtleBackgroundHover);
+}
+.cv-agents-row > .cv-agents-twisty,
+.cv-agents-row > .cv-agents-twisty-space,
+.cv-agents-row > .cv-agents-dot {
+    align-self: flex-start;
 }
 /* Shown on hover and focus only, by opacity: it keeps its room, so the row never shifts, and it
  * stays in the tab order, so the keyboard can reach it and reveal it. A row with nothing to show
@@ -214,7 +230,9 @@ cv-agents-panel[overlay] {
 .cv-agents-row:focus-within .cv-agents-row-action {
     opacity: 1;
 }
-.cv-agents-link-space {
+/* Where a row has no use for a button, the same width empty: time and tokens line up on every
+ * row whatever its buttons. */
+.cv-agents-btn-space {
     flex-shrink: 0;
     width: 22px;
 }
@@ -259,8 +277,10 @@ cv-agents-panel[overlay] {
     border-radius: 50%;
     background: currentColor;
 }
+/* The brand foreground, as the pill's "N agents": the brand background is a dark blue that
+ * vanishes on a dark theme. */
 .cv-agents-dot.running {
-    color: var(--colorBrandBackground);
+    color: var(--colorBrandForeground1);
     animation: dotBlink 1s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -271,7 +291,9 @@ cv-agents-panel[overlay] {
 .cv-agents-dot.done {
     color: var(--colorStatusSuccessForeground1, #107c10);
 }
-.cv-agents-dot.failed {
+/* VS Code draws a stopped agent in its failed colour; the text still says "Stopped". */
+.cv-agents-dot.failed,
+.cv-agents-dot.stopped {
     color: var(--colorStatusDangerForeground1, #d13438);
 }
 .cv-agents-main {

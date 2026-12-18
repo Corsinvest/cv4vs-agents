@@ -172,6 +172,8 @@ public class SubagentSummaryDto
     public string AgentType { get; set; } = "";
     public int SpawnDepth { get; set; } = 1;
     public bool Finished { get; set; }
+    /// <summary>The user stopped it (meta stoppedByUser): such an agent never gets finished.</summary>
+    public bool Stopped { get; set; }
     /// <summary>agent-&lt;id&gt;.jsonl CreationTimeUtc (meta.json when there is no transcript), ISO 8601.</summary>
     public string StartedAt { get; set; } = "";
     /// <summary>agent-&lt;id&gt;.jsonl LastWriteTimeUtc, ISO 8601; empty when there is no transcript.</summary>

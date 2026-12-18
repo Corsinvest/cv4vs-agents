@@ -308,7 +308,7 @@ export class AgentRenderer extends ToolRenderer {
                               this.host.detachAgent(detachable);
                           }}
                       >
-                          <span class="cv-icon cv-icon-arrow-minimize"></span>
+                          <span class="cv-icon cv-icon-picture-in-picture"></span>
                       </button>`
                     : nothing
             }<button

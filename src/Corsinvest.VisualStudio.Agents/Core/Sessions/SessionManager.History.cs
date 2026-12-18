@@ -779,6 +779,7 @@ internal sealed partial class SessionManager
                         AgentType = meta.Val("agentType", ""),
                         SpawnDepth = meta.Val("spawnDepth", 1),
                         Finished = finished,
+                        Stopped = meta.Val("stoppedByUser", false),
                         // An agent that never finished has no total: the CLI reports none for it.
                         Tokens = finished && hasTranscript ? CachedAgentTokens(transcript, lastWrite) : null,
                         // The CLI rewrites the meta when the agent ends, so its creation time is the

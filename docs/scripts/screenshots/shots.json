@@ -875,6 +875,14 @@
           }
         },
         {
+          "host": {
+            "type": "background_tasks",
+            "data": {
+              "taskIds": ["task_doc_2"]
+            }
+          }
+        },
+        {
           "wait": 500
         },
         {
@@ -890,7 +898,7 @@
           "wait": 1200
         },
         {
-          "hover": "cv-agents-panel .cv-agents-row:has-text('Check the retry tests') .cv-agents-tok"
+          "hover": "cv-agents-panel .cv-agents-row:has-text('Check FeedPoller') .cv-agents-tok"
         },
         {
           "wait": 400

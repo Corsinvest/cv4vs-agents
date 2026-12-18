@@ -6,6 +6,7 @@
 using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Xunit;
 
@@ -152,6 +153,18 @@ public class SubagentListTests
             ToolResultLine);
 
         Assert.Equal(55690L, Assert.Single(fx.Manager().ListSubagents(fx.SessionId)).Tokens);
+    }
+
+    [Fact]
+    public void ListSubagents_marks_an_agent_the_user_stopped()
+    {
+        using var fx = NewFixture();
+        fx.WriteSubagentMeta("a1", new JObject { ["stoppedByUser"] = true });
+        fx.WriteSubagentMeta("a2", new JObject { ["finished"] = true });
+
+        var list = fx.Manager().ListSubagents(fx.SessionId);
+        Assert.True(list.Single(s => s.AgentId == "a1").Stopped);
+        Assert.False(list.Single(s => s.AgentId == "a2").Stopped);
     }
 
     [Fact]

@@ -47,7 +47,7 @@ const startOf = (r: AgentRow): number => r.startedAt ?? r.endedAt ?? 0;
 
 const cmpKey = (a: AgentRow, b: AgentRow) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
-/** Every agent in one tree, depth first, each level oldest first: the drawer's list. */
+/** Every agent in one tree, depth first, each level in listOrder: the drawer's list. */
 export function buildAgentRows(live: SubagentTask[], past: SubagentSummaryDto[]): AgentRow[] {
     const pastByTool = new Map<string, SubagentSummaryDto>();
     for (const p of past) {
@@ -82,7 +82,9 @@ export function buildAgentRows(live: SubagentTask[], past: SubagentSummaryDto[])
                 ? 'failed'
                 : t.status === 'killed' || t.status === 'stopped'
                   ? 'stopped'
-                  : undefined;
+                  : p?.stopped
+                    ? 'stopped'
+                    : undefined;
         rows.push({
             key,
             agentId: p?.agentId,
@@ -124,6 +126,7 @@ export function buildAgentRows(live: SubagentTask[], past: SubagentSummaryDto[])
             tokens: p.tokens ?? undefined,
             startedAt: parseTime(p.startedAt),
             endedAt: parseTime(p.updatedAt),
+            outcome: p.stopped ? 'stopped' : undefined,
         });
     }
 
@@ -177,15 +180,28 @@ export function buildAgentRows(live: SubagentTask[], past: SubagentSummaryDto[])
     }
     const out: AgentRow[] = [];
     const walk = (parent: string | undefined) => {
-        for (const r of (kids.get(parent) ?? []).sort(
-            (a, b) => startOf(a) - startOf(b) || cmpKey(a, b),
-        )) {
+        for (const r of (kids.get(parent) ?? []).sort(listOrder)) {
             out.push(r);
             walk(r.key);
         }
     };
     walk(undefined);
     return out;
+}
+
+/** VS Code's agent map order: running first, oldest start on top; then failed, then the rest,
+ *  each by the most recent end. */
+function listOrder(a: AgentRow, b: AgentRow): number {
+    const group = (r: AgentRow) => (r.running ? 0 : r.outcome === 'failed' ? 1 : 2);
+    const ga = group(a);
+    const gb = group(b);
+    if (ga !== gb) {
+        return ga - gb;
+    }
+    if (ga === 0) {
+        return startOf(a) - startOf(b) || cmpKey(a, b);
+    }
+    return (b.endedAt ?? startOf(b)) - (a.endedAt ?? startOf(a)) || cmpKey(a, b);
 }
 
 export function agentCounts(rows: readonly AgentRow[]): { working: number; finished: number } {
@@ -579,7 +595,7 @@ export function stripStatusVerb(text: string): string {
 }
 
 /** A row's second line, on the left: what a running agent is doing ("Bash · Run the build"),
- *  how it ended when that was not a plain finish, nothing for one that finished (its dot says so). */
+ *  else how it ended, as VS Code writes it. */
 export function agentStatusText(row: AgentRow, state: AgentState): string {
     switch (state) {
         case 'failed':
@@ -587,7 +603,7 @@ export function agentStatusText(row: AgentRow, state: AgentState): string {
         case 'stopped':
             return 'Stopped';
         case 'done':
-            return '';
+            return 'Finished';
         case 'running': {
             const activity = stripStatusVerb(row.activity ?? '');
             const tool = row.lastTool ?? '';
@@ -599,59 +615,58 @@ export function agentStatusText(row: AgentRow, state: AgentState): string {
     }
 }
 
-/** The drawer's list in two parts: the tree under the session row, and the section of earlier
- *  agents below it. Null when there is nothing earlier: no section at all. */
-export interface AgentListParts {
+export interface AgentGroup {
+    count: number;
     rows: TreeRow[];
-    earlier: { count: number; rows: TreeRow[] } | null;
 }
 
-/** The drawer's list: the tree, with the finished top-level branches past the `keep` that ended
- *  last moved to the 'earlier' section. `count` is every row the section holds, nested ones
- *  included, whatever their branches show. */
+/** The drawer's list under the session row: foreground agents at work, background ones, then
+ *  the rest. `count` is the running agents in the first two, every agent in the last. */
+export interface AgentListParts {
+    running: AgentGroup;
+    background: AgentGroup;
+    done: AgentGroup;
+}
+
+/** Splits the tree into its three groups. A branch goes whole: to the group of its top agent
+ *  while that one runs, else to that of its first running descendant, else to Done. Running
+ *  groups by their top's start, oldest first; Done by its top's end, newest first; inside a
+ *  branch the tree's order. */
 export function agentList(
     tree: readonly AgentRow[],
     overrides: ReadonlyMap<string, boolean>,
-    keep = 3,
 ): AgentListParts {
-    const topOf = new Map<string, string>();
-    const branchRunning = new Map<string, boolean>();
-    const branchSize = new Map<string, number>();
-    let top = '';
+    const branches: AgentRow[][] = [];
     for (const r of tree) {
-        if (r.depth === 0) {
-            top = r.key;
+        if (r.depth === 0 || branches.length === 0) {
+            branches.push([]);
         }
-        topOf.set(r.key, top);
-        branchRunning.set(top, (branchRunning.get(top) ?? false) || r.running);
-        branchSize.set(top, (branchSize.get(top) ?? 0) + 1);
+        branches[branches.length - 1].push(r);
     }
-    const tops = tree.filter((r) => r.depth === 0);
-    const kept = new Set(
-        tops
-            .filter((r) => !branchRunning.get(r.key))
-            .sort((a, b) => (b.endedAt ?? startOf(b)) - (a.endedAt ?? startOf(a)) || cmpKey(a, b))
-            .slice(0, keep)
-            .map((r) => r.key),
+    const fg: AgentRow[][] = [];
+    const bg: AgentRow[][] = [];
+    const over: AgentRow[][] = [];
+    for (const b of branches) {
+        const lead = b[0].running ? b[0] : b.find((r) => r.running);
+        (lead ? (lead.background ? bg : fg) : over).push(b);
+    }
+    const byStart = (a: AgentRow[], b: AgentRow[]) =>
+        startOf(a[0]) - startOf(b[0]) || cmpKey(a[0], b[0]);
+    fg.sort(byStart);
+    bg.sort(byStart);
+    over.sort(
+        (a, b) =>
+            (b[0].endedAt ?? startOf(b[0])) - (a[0].endedAt ?? startOf(a[0])) || cmpKey(a[0], b[0]),
     );
-    const hidden = new Set(
-        tops.filter((r) => !branchRunning.get(r.key) && !kept.has(r.key)).map((r) => r.key),
-    );
-    let count = 0;
-    for (const k of hidden) {
-        count += branchSize.get(k) ?? 0;
-    }
-
-    const rows: TreeRow[] = [];
-    const earlier: TreeRow[] = [];
-    for (const t of visibleTree(tree, overrides)) {
-        (hidden.has(topOf.get(t.row.key) ?? '') ? earlier : rows).push(t);
-    }
-    return { rows, earlier: count > 0 ? { count, rows: earlier } : null };
-}
-
-export function earlierLabel(count: number): string {
-    return `${count} earlier ${count === 1 ? 'agent' : 'agents'}`;
+    const live = (group: AgentRow[][]): AgentGroup => ({
+        count: group.flat().filter((r) => r.running).length,
+        rows: visibleTree(group.flat(), overrides),
+    });
+    return {
+        running: live(fg),
+        background: live(bg),
+        done: { count: over.flat().length, rows: visibleTree(over.flat(), overrides) },
+    };
 }
 
 export function isTaskRunning(status: string | undefined): boolean {
