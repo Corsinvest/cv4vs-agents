@@ -116,6 +116,9 @@ export type { PromptSuggestionNotification } from './generated/PromptSuggestionN
 export type { SetPromptSuggestionsPausedNotification } from './generated/SetPromptSuggestionsPausedNotification';
 export type { CancelPromptRequest } from './generated/CancelPromptRequest';
 export type { CancelPromptResponse } from './generated/CancelPromptResponse';
+export type { SideQuestionHistoryItem } from './generated/SideQuestionHistoryItem';
+export type { SideQuestionRequest } from './generated/SideQuestionRequest';
+export type { SideQuestionResponse } from './generated/SideQuestionResponse';
 export type { NoticeNotification } from './generated/NoticeNotification';
 export type { NoticeVariantDto } from './generated/NoticeVariantDto';
 export type { NoticePositionDto } from './generated/NoticePositionDto';
@@ -168,6 +171,7 @@ export type { SubagentSummaryDto } from './generated/SubagentSummaryDto';
 
 /** Prefill the composer (`ui_set_composer`). Generated from C# by TypeGen. */
 export type { SetComposerNotification } from './generated/SetComposerNotification';
+export type { SetSideQuestionDraftNotification } from './generated/SetSideQuestionDraftNotification';
 
 /** A key the host claimed for us (`ui_host_key`). Generated from C# by TypeGen. */
 export type { HostKeyNotification } from './generated/HostKeyNotification';

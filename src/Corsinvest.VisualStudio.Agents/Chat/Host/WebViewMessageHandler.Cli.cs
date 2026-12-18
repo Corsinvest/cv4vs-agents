@@ -137,6 +137,19 @@ internal sealed partial class WebViewMessageHandler
         }).FileAndForget(nameof(WebViewMessageHandler));
     }
 
+    private void HandleSideQuestion(JObject data, int? id)
+    {
+        if (id is not int reqId) { return; }
+        var req = data.ToObject<Contracts.SideQuestionRequest>();
+        ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+        {
+            // AskSideQuestionAsync never throws: a failure comes back as Error.
+            var response = await client.AskSideQuestionAsync(req?.Id ?? "", req?.Question ?? "", req?.History ?? []);
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            bridge.SendResponse(BridgeMessages.ToWebView.Cli.SideQuestionResult, reqId, response);
+        }).FileAndForget(nameof(WebViewMessageHandler));
+    }
+
     private void HandleUpdateInstall(JObject data, int? id) =>
         // Nothing is sent back from here: the pane shows progress and outcome from ClaudeUpdate's
         // events, which also fire for a run started from the menu or from another pane.

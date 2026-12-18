@@ -694,6 +694,46 @@ internal sealed partial class ClaudeClient : IClaudeClient
         }
     }
 
+    /// <summary>The CLI answers in seconds; five minutes is VS Code's own limit for a question
+    /// that is still waiting on the model.</summary>
+    private static readonly TimeSpan SideQuestionTimeout = TimeSpan.FromMinutes(5);
+
+    // WebView key -> request_id of the side questions still waiting, for control_cancel_request.
+    private readonly ConcurrentDictionary<string, string> _sideQuestions = new();
+
+    public async Task<Contracts.SideQuestionResponse> AskSideQuestionAsync(string key, string question, Contracts.SideQuestionHistoryItem[] history)
+    {
+        try
+        {
+            object args = history is { Length: > 0 }
+                ? new { question, history = history.Select(h => new { question = h.Question, response = h.Response }).ToArray() }
+                : new { question };
+            var task = SendControlRequestAsync(ClientMessages.ControlSubtype.SideQuestion, args, SideQuestionTimeout, out var requestId);
+            _sideQuestions[key] = requestId;
+            var resp = await task;
+            _sideQuestions.TryRemove(key, out _);
+            return SideQuestionResult.FromControlResponse(resp);
+        }
+        catch (Exception ex)
+        {
+            // Gone from the map: CancelSideQuestion took it, and the error is the CLI's answer to that.
+            if (_sideQuestions.TryRemove(key, out _))
+            {
+                _log.Warn($"[client] side_question failed: {ex.Message}");
+            }
+            return new Contracts.SideQuestionResponse { Error = ex.Message };
+        }
+    }
+
+    public void CancelSideQuestion(string key)
+    {
+        if (!_sideQuestions.TryRemove(key, out var requestId)) { return; }
+        var transport = _transport;
+        if (!transport.IsRunning) { return; }
+        _log.Debug(() => $"[client] side_question {requestId} cancelled");
+        transport.Write(new { type = ClientMessages.Type.ControlCancelRequest, request_id = requestId });
+    }
+
     /// <summary>Fetches the current session's context-window breakdown (get_context_usage).
     /// Returned raw; the handler maps it into the typed ContextUsage DTOs. Null on error.</summary>
     public async Task<JObject> GetContextUsageAsync()

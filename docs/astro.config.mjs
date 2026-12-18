@@ -67,6 +67,7 @@ export default defineConfig({
             'chat/diff',
             'chat/rewind',
             'chat/sub-agents',
+            'chat/side-questions',
             'chat/queued-messages',
             'chat/file-links',
             'chat/forge-links',

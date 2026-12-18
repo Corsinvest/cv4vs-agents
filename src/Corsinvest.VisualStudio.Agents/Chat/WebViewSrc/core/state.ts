@@ -7,6 +7,7 @@
 // no-op assignments. Defaults below mirror AgentsOptions.cs (most fields
 // arrive via the host `init` payload): keep the two in sync.
 
+import { EMPTY_SIDE, type SideQuestionState } from './side-question';
 import type {
     ContextUsageDto,
     EffortLevelDto,
@@ -66,6 +67,11 @@ export interface AppState {
     subagentTasks: SubagentTask[];
     // Background shell commands running, for the pill: they open the drawer as agents do.
     shellTaskCount: number;
+    // The side questions (/btw) of this pane: cv-app writes it, the pill and the drawer read it.
+    sideQuestion: SideQuestionState;
+    // The side box's text, on a key of its own: only cv-side-question re-renders on it, where a
+    // change of sideQuestion re-renders the whole chat, once per keystroke.
+    sideQuestionDraft: string;
     // Uuids of messages sent while a turn was running and not read by the CLI yet. Mirrored from
     // pendingPrompts, which keeps the payloads themselves (text + attachments): cv-app needs only
     // the uuids, to fade a bubble the model does not have yet and draw it below the reply.
@@ -205,6 +211,8 @@ const _impl = new StoreImpl<AppState>({
     initialized: false,
     subagentTasks: [],
     shellTaskCount: 0,
+    sideQuestion: EMPTY_SIDE,
+    sideQuestionDraft: '',
     queuedUuids: [],
 
     currentSessionId: null,

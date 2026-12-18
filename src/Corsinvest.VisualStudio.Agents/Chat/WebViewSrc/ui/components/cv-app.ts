@@ -45,10 +45,15 @@ import {
     type EntryContext,
     type StepsContext,
 } from './cv-transcript';
-import './cv-agents-panel';
-import type { AgentDetail, CvAgentsPanel } from './cv-agents-panel';
+import './cv-agents-view';
+import './cv-side-drawer';
+import './cv-side-question';
+import type { CvSideQuestion } from './cv-side-question';
+import type { AgentDetail, CvAgentsView } from './cv-agents-view';
+import type { CvSideDrawer, DrawerTab } from './cv-side-drawer';
 import type { AgentOpenDetail } from './cv-tool-row';
 import {
+    agentCounts,
     buildAgentRows,
     DebouncedReads,
     detailRefreshTargets,
@@ -56,6 +61,7 @@ import {
     levelAttach,
     mergeAgentSteps,
     pageBackUntil,
+    pillState,
     replyTarget,
     shellTaskRows,
     topLevelToolId,
@@ -102,6 +108,7 @@ import type {
     HistoryEventDto,
     HistoryLoadedNotification,
     NoticeNotification,
+    SetSideQuestionDraftNotification,
     CliExitedNotification,
     RemoteControlNotification,
     SessionTitleNotification,
@@ -112,7 +119,20 @@ import type {
 import { takeReplay } from '../../core/sent-prompts';
 import { pendingPrompts, type ReplayAction } from '../../core/pending-prompts';
 import { EMPTY } from '../../core/types';
-import { CancelPromptReq, GetHistoryReq } from '../../core/request-types';
+/** Past ClaudeClient's five minutes for side_question: the host's timeout is the one to report. */
+const SIDE_QUESTION_TIMEOUT_MS = 330_000;
+import { CancelPromptReq, GetHistoryReq, SideQuestionReq } from '../../core/request-types';
+import {
+    acceptsAnswer,
+    appendQuote,
+    drawerTabState,
+    EMPTY_SIDE,
+    historyOf,
+    rejectionItem,
+    stoppedItem,
+    type SideItem,
+    type SideQuestionState,
+} from '../../core/side-question';
 import { cacheState, modelLabel } from '../../core/ai-models';
 import { turnErrorLabel, turnErrorDetail, isUserAbort } from '../../core/turn-errors';
 import { parseLocalCommandOutput } from '../../core/slash-commands';
@@ -199,9 +219,13 @@ export class CvApp extends LitElement {
     @state() private _unseen = false;
     private _jumpRaf = 0;
     @query('#system-notices') private _systemNotices!: CvNoticeStack | null;
-    @query('cv-agents-panel') private _agentsPanel!: CvAgentsPanel | null;
+    @query('cv-agents-view') private _agentsPanel!: CvAgentsView | null;
+    @query('cv-side-drawer') private _sideDrawer!: CvSideDrawer | null;
     /** The agents drawer. Per pane and never persisted: a reopened chat starts with it closed. */
     @state() private _agentsOpen = false;
+    /** The drawer tab the user last chose; the one shown falls back to whichever exists. */
+    @state() private _drawerTab: 'agents' | 'btw' = 'agents';
+    @query('cv-side-question') private _sidePanel!: CvSideQuestion | null;
     @state() private _sessionTitle: string | null = null;
     /** How the agents that ended in this pane ended, by toolUseId: the live row goes with the
      *  task, and the past list does not record it. */
@@ -342,7 +366,7 @@ export class CvApp extends LitElement {
             this._refreshPastSubagents(sessionId);
         });
         this._subs.on('queuedUuids', (v) => (this._queuedUuids = new Set(v)));
-        this._subs.rerenderOn('pastSubagents', 'subagentTasks');
+        this._subs.rerenderOn('pastSubagents', 'subagentTasks', 'sideQuestion');
         this._subs.on('status', (v) => (this._status = v));
         this._subs.on('pendingPermission', (v) => {
             this._awaitingUser = v != null;
@@ -383,9 +407,10 @@ export class CvApp extends LitElement {
         this.addEventListener('show-remote-link', this._onShowRemoteLink);
         // The /rewind command, which needs the transcript this component owns.
         this.addEventListener('open-rewind', this._onOpenRewind);
+        this.addEventListener('open-side-question', this._onOpenSideQuestion);
         // The composer's agents pill, and the drawer's own close button.
         this.addEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
-        this.addEventListener('agents-panel-close', this._onAgentsPanelClose);
+        this.addEventListener('drawer-close', this._onAgentsPanelClose);
 
         // Session/system notices: this stack keeps the `top` ones (a per-turn notice is picked up by
         // cv-prompt's own stack listening on the same channel).
@@ -403,6 +428,19 @@ export class CvApp extends LitElement {
                     sticky: !!d.sticky,
                 });
             }),
+        );
+
+        // "Ask side question about reply text" from the context menu: the quote goes into the
+        // side question's draft and its tab opens, nothing is asked yet.
+        this._offs.push(
+            bridge.onNotification<SetSideQuestionDraftNotification>(
+                Msg.toWebView.ui.setSideQuestionDraft,
+                (d) => {
+                    if (d?.text) {
+                        this.openSideQuestion(undefined, d.text);
+                    }
+                },
+            ),
         );
 
         // The CLI process died: a sticky error with a "View logs" action, cleared when it restarts.
@@ -738,8 +776,11 @@ export class CvApp extends LitElement {
                     this._agentsPanel?.republishStack();
                 } else {
                     // Another session starts with the drawer closed on its list; how its agents
-                    // ended belonged to the one that went.
+                    // ended belonged to the one that went. So do its side questions.
                     this._agentsOpen = false;
+                    appState.sideQuestion = EMPTY_SIDE;
+                    appState.sideQuestionDraft = '';
+                    this._drawerTab = 'agents';
                     this._agentOutcomes.clear();
                     if (this._agentsPanel) {
                         this._agentsPanel.view = { kind: 'list' };
@@ -1236,7 +1277,7 @@ export class CvApp extends LitElement {
         this.removeEventListener('pending-remove', this._onPendingRemove as EventListener);
         this.removeEventListener('show-remote-link', this._onShowRemoteLink);
         this.removeEventListener('agents-panel-toggle', this._onAgentsPanelToggle);
-        this.removeEventListener('agents-panel-close', this._onAgentsPanelClose);
+        this.removeEventListener('drawer-close', this._onAgentsPanelClose);
         for (const off of this._offs) {
             off();
         }
@@ -1989,7 +2030,149 @@ export class CvApp extends LitElement {
         this._agentsOpen = !this._agentsOpen;
         if (this._agentsOpen) {
             this._refreshPastSubagents(appState.currentSessionId ?? undefined);
+            // The pill carries the unread mark: opening from it goes where the news is.
+            if (appState.sideQuestion.unread) {
+                this._drawerTab = 'btw';
+            }
+            this._markSideSeen();
         }
+    };
+
+    private _setSide(patch: Partial<SideQuestionState>): void {
+        appState.sideQuestion = { ...appState.sideQuestion, ...patch };
+    }
+
+    /** The Agents tab exists when the pill would show for agents alone. */
+    private _hasAgentsTab(): boolean {
+        return (
+            pillState(agentCounts(this._agentRows), appState.shellTaskCount, 0).kind !== 'hidden'
+        );
+    }
+
+    private _tabState() {
+        return drawerTabState(this._hasAgentsTab(), appState.sideQuestion.shown, this._drawerTab);
+    }
+
+    private _activeDrawerTab(): 'agents' | 'btw' {
+        return this._tabState().active;
+    }
+
+    private _markSideSeen(): void {
+        if (this._agentsOpen && this._activeDrawerTab() === 'btw' && appState.sideQuestion.unread) {
+            this._setSide({ unread: false });
+        }
+    }
+
+    /** /btw, the menu entry or the reply-text menu: the drawer opens on the Side question tab.
+     *  A question is asked at once; a quote only goes into the draft. */
+    openSideQuestion(question?: string, quote?: string): void {
+        if (quote) {
+            appState.sideQuestionDraft = appendQuote(appState.sideQuestionDraft, quote);
+        }
+        this._setSide({ shown: true, unread: false });
+        this._drawerTab = 'btw';
+        if (!this._agentsOpen) {
+            this._agentsOpen = true;
+            this._refreshPastSubagents(appState.currentSessionId ?? undefined);
+        }
+        if (question) {
+            void this._askSide(question);
+        }
+        // The tab may be created in this very update, by the drawer's own render after ours.
+        void this.updateComplete
+            .then(() => this._sideDrawer?.updateComplete)
+            .then(() => this._sidePanel?.focusInput());
+    }
+
+    private async _askSide(question: string): Promise<void> {
+        const side = appState.sideQuestion;
+        // A new question supersedes the one still waiting, as in VS Code: the CLI stops it.
+        if (side.pending) {
+            this._cancelSide(side.pending.id);
+        }
+        const thread: SideItem[] = side.pending
+            ? [...side.thread, stoppedItem(side.pending, Date.now())]
+            : [...side.thread];
+        const id = crypto.randomUUID();
+        const askedAt = Date.now();
+        this._setSide({ thread, pending: { id, question, askedAt }, shown: true });
+        let item: SideItem;
+        try {
+            // Past the host's own five minutes, so a slow answer ends in its timeout error and not
+            // in the bridge's default 30 s, which would drop an answer still on its way.
+            const r = await bridge.sendRequest(
+                SideQuestionReq,
+                { id, question, history: historyOf(thread) },
+                SIDE_QUESTION_TIMEOUT_MS,
+            );
+            item = r.error
+                ? { id, question, kind: 'error', error: r.error, askedAt, at: Date.now() }
+                : {
+                      id,
+                      question,
+                      kind: 'answer',
+                      response:
+                          r.response ??
+                          '(No answer for this side question. Try again, or ask in the main conversation.)',
+                      fallbackNotice: r.fallbackNotice ?? undefined,
+                      askedAt,
+                      at: Date.now(),
+                  };
+        } catch (err) {
+            item = {
+                ...rejectionItem(id, question, err instanceof Error ? err.message : '', Date.now()),
+                askedAt,
+            };
+        }
+        if (!acceptsAnswer(appState.sideQuestion, id)) {
+            return;
+        }
+        const seen = this._agentsOpen && this._activeDrawerTab() === 'btw';
+        this._setSide({
+            thread: [...appState.sideQuestion.thread, item],
+            pending: null,
+            unread: !seen,
+        });
+    }
+
+    private _onOpenSideQuestion = (e: Event): void => {
+        this.openSideQuestion((e as CustomEvent<{ question?: string }>).detail?.question);
+    };
+
+    private _onSideSend = (e: CustomEvent<{ question: string }>): void => {
+        appState.sideQuestionDraft = '';
+        void this._askSide(e.detail.question);
+    };
+
+    private _cancelSide(id: string): void {
+        bridge.sendNotification(Msg.fromWebView.cli.cancelSideQuestion, { id });
+    }
+
+    /** Stop: the question stays in the thread, marked cancelled, and the CLI drops it. */
+    private _onSideStop = (): void => {
+        const { pending, thread } = appState.sideQuestion;
+        if (!pending) {
+            return;
+        }
+        this._cancelSide(pending.id);
+        this._setSide({ thread: [...thread, stoppedItem(pending, Date.now())], pending: null });
+    };
+
+    private _onSideClear = (): void => {
+        const pending = appState.sideQuestion.pending;
+        if (pending) {
+            this._cancelSide(pending.id);
+        }
+        this._setSide({ thread: [], pending: null, unread: false, shown: false });
+        this._drawerTab = 'agents';
+        if (!this._hasAgentsTab()) {
+            this._agentsOpen = false;
+        }
+    };
+
+    private _onDrawerTabChange = (e: CustomEvent<{ id: string }>): void => {
+        this._drawerTab = e.detail.id === 'btw' ? 'btw' : 'agents';
+        this._markSideSeen();
     };
 
     /** An Agent row in the chat: the drawer opens, or stays open, on that agent's detail. The
@@ -2006,6 +2189,7 @@ export class CvApp extends LitElement {
                 (!!toolUseId && r.toolUseId === toolUseId) ||
                 (!!agentId && (r.agentId === agentId || r.taskId === agentId)),
         );
+        this._drawerTab = 'agents';
         if (!this._agentsOpen) {
             this._agentsOpen = true;
             this._refreshPastSubagents(appState.currentSessionId ?? undefined);
@@ -2133,7 +2317,7 @@ export class CvApp extends LitElement {
                 : null;
         const el = lookup();
         // Over the chat, the drawer would hide both the row and the notice.
-        if (this._agentsOpen && this._agentsPanel?.overlay) {
+        if (this._agentsOpen && this._sideDrawer?.overlay) {
             this._agentsOpen = false;
             await this.updateComplete;
             if (stale()) {
@@ -2245,11 +2429,16 @@ export class CvApp extends LitElement {
     }
 
     /** Opening the drawer runs the dialog's focusing steps, which move focus onto its first
-     *  focusable element: hand it back, so the caret stays where the user types. */
+     *  focusable element: hand it back, so the caret stays where the user types. On the Side
+     *  question tab that is its own box. */
     private _onAgentsDrawerToggle = (e: Event): void => {
         const detail = (e as CustomEvent<{ newState?: string } | undefined>).detail;
         if (detail?.newState === 'open') {
-            this.querySelector('cv-prompt')?.focusInput();
+            if (this._activeDrawerTab() === 'btw') {
+                this._sidePanel?.focusInput();
+            } else {
+                this.querySelector('cv-prompt')?.focusInput();
+            }
         }
     };
 
@@ -2269,6 +2458,51 @@ export class CvApp extends LitElement {
      *  under them (a page of history, a result landing). */
     private _agentTotalsOf = (toolUseId: string): AgentRunTotalsDto | null =>
         this._transcript.findTool(toolUseId)?.extras?.agentTotals ?? null;
+
+    private _drawerTabs(): DrawerTab[] {
+        const side = appState.sideQuestion;
+        const tabs: DrawerTab[] = [];
+        // Always rendered, its tab only hidden: the view keeps its detail and tree while the
+        // session has no agent listed (a list still loading, an Options reload emptying it).
+        tabs.push({
+            id: 'agents',
+            label: 'Agents',
+            hidden: !this._tabState().agentsVisible,
+            content: html`<cv-agents-view
+                .rows=${this._agentRows}
+                .shellTasks=${this._shellTasks}
+                .detail=${this._agentDetail}
+                .pendingToolUseId=${this._pendingToolUseId}
+                .sessionTitle=${this._sessionTitle}
+                .outcomeOf=${this._agentOutcomeOf}
+                .totalsOf=${this._agentTotalsOf}
+                ?open=${this._agentsOpen}
+                @agents-detail-change=${this._onAgentsDetailChange}
+            ></cv-agents-view>`,
+        });
+        if (side.shown) {
+            tabs.push({
+                id: 'btw',
+                label: 'Aside',
+                dot: side.unread,
+                content: html`<cv-side-question
+                    .state=${side}
+                    .ctrlEnterToSend=${appState.ui.useCtrlEnterToSend}
+                ></cv-side-question>`,
+                actions: html`<button
+                    class="cv-icon-btn"
+                    type="button"
+                    data-tip="Clear side questions"
+                    aria-label="Clear side questions"
+                    ?disabled=${side.thread.length === 0 && !side.pending}
+                    @click=${this._onSideClear}
+                >
+                    <span class="cv-icon cv-icon-delete"></span>
+                </button>`,
+            });
+        }
+        return tabs;
+    }
 
     private _onAgentsPanelClose = (): void => {
         this._agentsOpen = false;
@@ -2978,18 +3212,15 @@ export class CvApp extends LitElement {
                 </div>
             </div>
 
-            <cv-agents-panel
-                .rows=${this._agentRows}
-                .shellTasks=${this._shellTasks}
-                .detail=${this._agentDetail}
-                .pendingToolUseId=${this._pendingToolUseId}
-                .sessionTitle=${this._sessionTitle}
-                .outcomeOf=${this._agentOutcomeOf}
-                .totalsOf=${this._agentTotalsOf}
+            <cv-side-drawer
                 ?open=${this._agentsOpen}
+                .tabs=${this._drawerTabs()}
+                active=${this._activeDrawerTab()}
                 @toggle=${this._onAgentsDrawerToggle}
-                @agents-detail-change=${this._onAgentsDetailChange}
-            ></cv-agents-panel>
+                @drawer-tab-change=${this._onDrawerTabChange}
+                @side-send=${this._onSideSend}
+                @side-stop=${this._onSideStop}
+            ></cv-side-drawer>
         `;
     }
 }

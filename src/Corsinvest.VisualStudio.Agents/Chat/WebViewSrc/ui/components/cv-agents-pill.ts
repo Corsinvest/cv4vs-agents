@@ -41,6 +41,15 @@ export class CvAgentsPill extends LitElement {
             background: currentColor;
             animation: pulse 1.4s ease-in-out infinite;
         }
+        /* A side answer nobody has seen yet: still, so it does not read as work going on. */
+        .unread {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            margin-inline-start: 6px;
+            border-radius: 50%;
+            background: var(--colorBrandForeground1);
+        }
         @keyframes pulse {
             50% {
                 opacity: 0.3;
@@ -57,7 +66,7 @@ export class CvAgentsPill extends LitElement {
 
     constructor() {
         super();
-        this._subs.rerenderOn('pastSubagents', 'subagentTasks', 'shellTaskCount');
+        this._subs.rerenderOn('pastSubagents', 'subagentTasks', 'shellTaskCount', 'sideQuestion');
     }
 
     private _onClick = (): void => {
@@ -69,13 +78,20 @@ export class CvAgentsPill extends LitElement {
     override render() {
         const counts = agentCounts(buildAgentRows(appState.subagentTasks, appState.pastSubagents));
         const shells = appState.shellTaskCount;
-        const state = pillState(counts, shells);
+        const side = appState.sideQuestion;
+        // A question still waiting counts: with no agents it is the only way back to its tab.
+        const state = pillState(counts, shells, side.thread.length + (side.pending ? 1 : 0));
         if (state.kind === 'hidden') {
             return nothing;
         }
         const { working, finished } = counts;
         const tasks = shells > 0 ? `, ${shells} background ${shells === 1 ? 'task' : 'tasks'}` : '';
-        const tip = `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished${tasks} · Click to open`;
+        const unread = appState.sideQuestion.unread;
+        const news = unread ? ', a side answer to read' : '';
+        const onlySide = working + finished + shells === 0;
+        const tip = onlySide
+            ? `Aside: a side question${news} · Click to open`
+            : `${working} ${working === 1 ? 'agent' : 'agents'} working, ${finished} finished${tasks}${news} · Click to open`;
         return html`
             <fluent-button
                 class="trigger"
@@ -91,8 +107,8 @@ export class CvAgentsPill extends LitElement {
                               ><span class="dot"></span>${state.count}
                               ${state.count === 1 ? state.noun : `${state.noun}s`}</span
                           >`
-                        : html`<span class="idle">Agents</span>`
-                }
+                        : html`<span class="idle">${onlySide ? 'Aside' : 'Agents'}</span>`
+                }${unread ? html`<span class="unread"></span>` : nothing}
             </fluent-button>
         `;
     }

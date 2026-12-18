@@ -81,12 +81,17 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<RateLimitNotification>();
         AddInterface<PromptSuggestionNotification>();
         AddInterface<CancelPromptResponse>();
+        AddInterface<SideQuestionResponse>()
+            .Member(x => nameof(x.Response)).Null()
+            .Member(x => nameof(x.FallbackNotice)).Null()
+            .Member(x => nameof(x.Error)).Null();
         AddInterface<PromptsGoneNotification>();
         AddInterface<NoticeNotification>();
         AddInterface<ModelChangedNotification>();
         AddInterface<ClearedNotification>();
         AddInterface<SessionTitleNotification>().Member(x => nameof(x.Title)).Null();
         AddInterface<PermissionModeChangedNotification>();
+        AddInterface<SetSideQuestionDraftNotification>();
         AddInterface<SetComposerNotification>().Member(x => nameof(x.Mentions)).Null();
         AddInterface<ComposerMention>()
             .Member(x => nameof(x.StartLine)).Null()
@@ -229,6 +234,9 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<SubagentDetachNotification>();
         AddInterface<SetPromptSuggestionsPausedNotification>();
         AddInterface<CancelPromptRequest>();
+        AddInterface<SideQuestionHistoryItem>();
+        AddInterface<SideQuestionRequest>();
+        AddInterface<CancelSideQuestionRequest>();
         // getHistory always sends sessionId → keep it required-nullable.
         AddInterface<GetHistoryRequest>().Member(x => nameof(x.SessionId)).Null();
         AddInterface<GetUsageRequest>();

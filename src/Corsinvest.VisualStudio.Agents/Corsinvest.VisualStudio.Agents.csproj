@@ -143,6 +143,7 @@
     <Compile Include="Chat\Host\WebViewMessageHandler.Plan.cs" />
     <Compile Include="Core\Client\PlanApproval.cs" />
     <Compile Include="Core\Client\PromptQueue.cs" />
+    <Compile Include="Core\Client\SideQuestionResult.cs" />
     <Compile Include="Mcp\IMcpTool.cs" />
     <Compile Include="Mcp\JsonRpcDispatcher.cs" />
     <Compile Include="Ide\IdeContextService.cs" />

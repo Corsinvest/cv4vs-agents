@@ -33,6 +33,8 @@ import type {
     GetCompactSummaryResponse,
     CancelPromptRequest,
     CancelPromptResponse,
+    SideQuestionRequest,
+    SideQuestionResponse,
     RewindRequest,
     RewindResultNotification,
     RewindPointsNotification,
@@ -83,6 +85,11 @@ export const GetCompactSummaryReq = new RequestType<
 export const CancelPromptReq = new RequestType<CancelPromptRequest, CancelPromptResponse>(
     Msg.fromWebView.cli.cancelPrompt,
     Msg.toWebView.cli.promptCancelResult,
+);
+
+export const SideQuestionReq = new RequestType<SideQuestionRequest, SideQuestionResponse>(
+    Msg.fromWebView.cli.sideQuestion,
+    Msg.toWebView.cli.sideQuestionResult,
 );
 
 export const GetUsageReq = new RequestType<GetUsageRequest, UsageDto>(

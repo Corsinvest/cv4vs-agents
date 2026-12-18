@@ -73,6 +73,12 @@ internal sealed partial class WebViewMessageHandler(WebViewBridge bridge,
             case BridgeMessages.FromWebView.Cli.CancelPrompt:
                 HandleCancelPrompt(data, id);
                 break;
+            case BridgeMessages.FromWebView.Cli.SideQuestion:
+                HandleSideQuestion(data, id);
+                break;
+            case BridgeMessages.FromWebView.Cli.CancelSideQuestion:
+                client.CancelSideQuestion(data.ToObject<Contracts.CancelSideQuestionRequest>()?.Id ?? "");
+                break;
 
             case BridgeMessages.FromWebView.Cli.UpdateInstall:
                 HandleUpdateInstall(data, id);

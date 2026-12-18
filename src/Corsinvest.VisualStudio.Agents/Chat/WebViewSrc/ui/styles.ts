@@ -10,3 +10,4 @@ import './styles/chat.css';
 import './styles/markdown.css';
 import './styles/diff.css';
 import './styles/agents-panel.css';
+import './styles/side-question.css';

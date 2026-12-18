@@ -103,28 +103,37 @@ test('rows sort by start, ties by key', () => {
 });
 
 test('pillState is hidden with no rows, idle with only finished, active with the running count', () => {
-    assert.deepEqual(pillState({ working: 0, finished: 0 }, 0), { kind: 'hidden' });
-    assert.deepEqual(pillState({ working: 0, finished: 3 }, 0), { kind: 'idle' });
-    assert.deepEqual(pillState({ working: 2, finished: 3 }, 0), {
+    assert.deepEqual(pillState({ working: 0, finished: 0 }, 0, 0), { kind: 'hidden' });
+    assert.deepEqual(pillState({ working: 0, finished: 3 }, 0, 0), { kind: 'idle' });
+    assert.deepEqual(pillState({ working: 2, finished: 3 }, 0, 0), {
         kind: 'active',
         count: 2,
         noun: 'agent',
     });
 });
 
+test('pillState: a side question alone keeps the pill, idle', () => {
+    assert.deepEqual(pillState({ working: 0, finished: 0 }, 0, 1), { kind: 'idle' });
+    assert.deepEqual(pillState({ working: 1, finished: 0 }, 0, 1), {
+        kind: 'active',
+        count: 1,
+        noun: 'agent',
+    });
+});
+
 test('pillState: running shells with no agent at work show the pill as tasks', () => {
-    assert.deepEqual(pillState({ working: 0, finished: 0 }, 1), {
+    assert.deepEqual(pillState({ working: 0, finished: 0 }, 1, 0), {
         kind: 'active',
         count: 1,
         noun: 'task',
     });
-    assert.deepEqual(pillState({ working: 0, finished: 3 }, 2), {
+    assert.deepEqual(pillState({ working: 0, finished: 3 }, 2, 0), {
         kind: 'active',
         count: 2,
         noun: 'task',
     });
     // Agents at work keep counting agents.
-    assert.deepEqual(pillState({ working: 1, finished: 0 }, 2), {
+    assert.deepEqual(pillState({ working: 1, finished: 0 }, 2, 0), {
         kind: 'active',
         count: 1,
         noun: 'agent',

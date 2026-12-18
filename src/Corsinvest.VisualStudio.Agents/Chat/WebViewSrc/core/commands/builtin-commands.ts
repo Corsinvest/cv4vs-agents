@@ -19,6 +19,7 @@ import Book16Regular from '@fluentui/svg-icons/icons/book_16_regular.svg';
 import Bug16Regular from '@fluentui/svg-icons/icons/bug_16_regular.svg';
 import WindowConsole20Regular from '@fluentui/svg-icons/icons/window_console_20_regular.svg';
 import PuzzlePiece16Regular from '@fluentui/svg-icons/icons/puzzle_piece_16_regular.svg';
+import ChatSparkle16Regular from '@fluentui/svg-icons/icons/chat_sparkle_16_regular.svg';
 import {
     ChatCommand,
     type CommandHost,
@@ -54,6 +55,21 @@ export class MentionFileCommand extends ChatCommand {
     override readonly aliases = ['mention', 'reference', 'file'];
     override run(host: CommandHost): void {
         host.insertAtCaret('@');
+    }
+}
+
+/** /btw: the CLI does not list it to an IDE and refuses it in stream-json, so it is ours. Picked
+ *  from the menu it only opens the tab; a question typed after /btw is caught at submit. */
+export class SideQuestionCommand extends ChatCommand {
+    readonly id = 'side-question';
+    readonly label = 'Side question…';
+    readonly description = 'Ask a quick side question without interrupting Claude';
+    readonly section: CommandSection = 'context';
+    readonly order = 42;
+    readonly icon = ChatSparkle16Regular;
+    override readonly aliases = ['btw', 'aside', 'side'];
+    override run(host: CommandHost): void {
+        host.openSideQuestion();
     }
 }
 
