@@ -68,8 +68,9 @@ public interface IClaudeClient : IDisposable
     Task<InterruptReceipt> InterruptAsync(bool cancelQueued);
     /// <summary>Drop one prompt from the CLI's queue. False when the CLI had already read it.</summary>
     Task<bool> CancelPromptAsync(string uuid);
-    /// <summary>Plan usage, raw; null on error. <paramref name="behaviors"/> adds the day and week
-    /// breakdown, which can keep the CLI busy for tens of seconds.</summary>
+    /// <summary>Plan usage, raw; null on error.</summary>
+    /// <param name="behaviors">Adds the day and week breakdown, which can keep the CLI busy for tens of
+    /// seconds.</param>
     Task<JObject> GetUsageAsync(bool behaviors);
     /// <summary>Ask a side question (/btw) without interrupting the turn. Never throws: a
     /// refusal, a timeout or a missing process comes back as <c>Error</c>.</summary>

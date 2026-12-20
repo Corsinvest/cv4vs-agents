@@ -240,8 +240,8 @@ internal static class UsageStatusFormat
         return [.. result.OrderBy(w => UsageMapper.KindOrder(w.Kind))];
     }
 
-    // Whether the event's window is a later one than the window shown. The two sources round the same
-    // reset differently, hence the minute.
+    /// <summary>Whether the event's window is a later one than the window shown. The two sources round the
+    /// same reset differently, hence the minute.</summary>
     private static bool RolledOver(RateWindowDto shown, RateLimitInfo info)
         => info.ResetsAt is long seconds
             && TryParseIso(shown.ResetsAt, out var known)
