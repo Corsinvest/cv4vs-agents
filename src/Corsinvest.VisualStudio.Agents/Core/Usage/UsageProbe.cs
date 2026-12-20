@@ -29,14 +29,14 @@ internal static class UsageProbe
     /// profile folder (get_usage is account-scoped, not project-scoped).</summary>
     public static async Task<UsageDto> FetchAsync(Profile profile, string workingDirectory, CancellationToken ct)
     {
-        var (raw, account) = await FetchRawAsync(profile, workingDirectory, behaviors: true, ct);
+        var (raw, account) = await FetchRawAsync(profile, workingDirectory, includeBehaviors: true, ct);
         return UsageMapper.Build(raw, account);
     }
 
     /// <summary>The same fetch before mapping. <c>Raw</c> is null when the CLI answered get_usage with an
     /// error: the Usage tab shows that as "no limits", but the status bar must not mistake it for an
     /// account that has none.</summary>
-    public static async Task<(JObject Raw, AccountDto Account)> FetchRawAsync(Profile profile, string workingDirectory, bool behaviors, CancellationToken ct)
+    public static async Task<(JObject Raw, AccountDto Account)> FetchRawAsync(Profile profile, string workingDirectory, bool includeBehaviors, CancellationToken ct)
     {
         var client = new ClaudeClient();
         try
@@ -57,7 +57,7 @@ internal static class UsageProbe
             // for). Wait for Account to land, then ask usage.
             await WaitForAccountAsync(client, ct);
 
-            var raw = await client.GetUsageAsync(behaviors); // null on error
+            var raw = await client.GetUsageAsync(includeBehaviors); // null on error
             return (raw, UsageMapper.ToAccountDto(client.Account));
         }
         catch (Exception ex)

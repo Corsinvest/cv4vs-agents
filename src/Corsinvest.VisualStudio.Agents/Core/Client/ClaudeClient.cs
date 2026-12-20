@@ -682,16 +682,16 @@ internal sealed partial class ClaudeClient : IClaudeClient
     /// <summary>Structured /usage data: session cost + claude.ai plan rate-limit
     /// windows. Experimental in the SDK (shape may change), returned raw so the
     /// webview can render defensively. Null on error.</summary>
-    /// <param name="behaviors">Adds the day and week breakdown, which the CLI works out from every recent
+    /// <param name="includeBehaviors">Adds the day and week breakdown, which the CLI works out from every recent
     /// transcript, answering nothing else meanwhile: 34 s measured on 6 GB of them, 0.3 s without. Ask for
     /// it only where it is shown.</param>
-    public async Task<JObject> GetUsageAsync(bool behaviors)
+    public async Task<JObject> GetUsageAsync(bool includeBehaviors)
     {
         try
         {
             // detached: a prompt sent meanwhile doesn't wait for this answer. An older CLI may ignore both.
             return await SendControlRequestAsync(ClientMessages.ControlSubtype.GetUsage,
-                                                 behaviors ? null : new { skip_behaviors = true, detached = true });
+                                                 includeBehaviors ? null : new { skip_behaviors = true, detached = true });
         }
         catch (Exception ex)
         {
