@@ -883,7 +883,7 @@ public partial class ChatPaneControl : PaneControlBase
         {
             var client = _client;
             if (client?.Account == null) { return null; }
-            var raw = await client.GetUsageAsync();
+            var raw = await client.GetUsageAsync(behaviors: false);
             return raw == null ? null : Core.Usage.UsageMapper.Build(raw, Core.Usage.UsageMapper.ToAccountDto(client.Account));
         };
     }

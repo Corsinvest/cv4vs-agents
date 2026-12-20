@@ -383,7 +383,7 @@ internal sealed class UsageStatusService
             else
             {
                 OutputWindowLogger.Global.Debug(() => $"[usage-status] refreshing '{name}' with a background claude.exe");
-                var (raw, account) = await Task.Run(() => UsageProbe.FetchRawAsync(profile, null, token), token);
+                var (raw, account) = await Task.Run(() => UsageProbe.FetchRawAsync(profile, null, behaviors: false, token), token);
                 usage = raw == null ? null : UsageMapper.Build(raw, account);
                 source = "background";
             }

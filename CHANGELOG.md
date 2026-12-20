@@ -4,6 +4,19 @@ All notable changes to cv4vs Agents will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **The plan usage in Visual Studio's status bar was set once and then never refreshed.** Each refresh also asked
+  Claude Code for the breakdown of the last day and week, which it works out by reading every recent session file.
+  With a few gigabytes of them that takes longer than the ten seconds the extension waits, so every refresh failed,
+  and the chat's Claude Code answered nothing else meanwhile. The status bar now asks for the limits alone, which
+  come back at once, and the Output window says why when a refresh fails.
+- **The status bar showed last week's percentage against the new week.** A rate-limit notice without a figure moved
+  the reset time on and kept the old figure, so a week just started could read 100%. It now reads 0% until the next
+  refresh.
+
 ## [1.18.0] - 2026-12-18
 
 Sub-agents get a drawer of their own beside the chat, and a quick question can be asked aside with

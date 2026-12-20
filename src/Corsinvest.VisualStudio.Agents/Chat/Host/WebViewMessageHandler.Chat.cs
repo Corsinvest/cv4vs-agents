@@ -128,7 +128,7 @@ internal sealed partial class WebViewMessageHandler
             // Fetch the raw /usage (experimental control req) and decode it ONCE here into the typed
             // UsageDto (windows + behaviours + the account from init). Both the WebView dialog and the
             // WPF Usage tab render the same DTO: no re-parsing on the client.
-            var raw = await client.GetUsageAsync();
+            var raw = await client.GetUsageAsync(behaviors: true);
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             var usage = Core.Usage.UsageMapper.Build(raw, Core.Usage.UsageMapper.ToAccountDto(client.Account));
             bridge.SendResponse(BridgeMessages.ToWebView.Chat.Usage, usageReqId, usage);

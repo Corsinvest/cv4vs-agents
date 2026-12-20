@@ -216,6 +216,8 @@ internal static class UsageStatusFormat
         int? percent = info.Utilization is double fraction ? (int)Math.Round(fraction * 100) : null;
         if (percent == null && info.Status == "rejected") { percent = 100; }
         if (percent == null && current == null) { return windows; }
+        // An event often carries no figure, and the one shown belongs to the window that ended.
+        if (percent == null && RolledOver(current, info)) { percent = 0; }
 
         var patched = new RateWindowDto
         {
@@ -237,6 +239,13 @@ internal static class UsageStatusFormat
         else { result.Add(patched); }
         return [.. result.OrderBy(w => UsageMapper.KindOrder(w.Kind))];
     }
+
+    // Whether the event's window is a later one than the window shown. The two sources round the same
+    // reset differently, hence the minute.
+    private static bool RolledOver(RateWindowDto shown, RateLimitInfo info)
+        => info.ResetsAt is long seconds
+            && TryParseIso(shown.ResetsAt, out var known)
+            && DateTimeOffset.FromUnixTimeSeconds(seconds) - known > TimeSpan.FromMinutes(1);
 
     private static void AddSegment(List<UsageSegment> segments, string label, RateWindowDto window, DateTimeOffset now)
     {
