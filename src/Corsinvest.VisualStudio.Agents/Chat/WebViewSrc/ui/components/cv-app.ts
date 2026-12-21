@@ -64,11 +64,14 @@ import {
     pillState,
     replyTarget,
     shellTaskRows,
+    settleShells,
+    shellEndStatus,
     topLevelToolId,
     type AgentOutcome,
     type AgentRef,
     type AgentRow,
     type ShellTaskRow,
+    type DoneShellRow,
 } from '../../core/agents-panel';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
@@ -188,6 +191,11 @@ export class CvApp extends LitElement {
     /** The background shell commands, for the drawer's last section. Built when the list comes:
      *  the Bash call holding the command is in the transcript before its task starts. */
     @state() private _shellTasks: ShellTaskRow[] = [];
+    /** The shells that ended this session, newest first. */
+    @state() private _doneShells: readonly DoneShellRow[] = [];
+    /** How each task ended, by taskId, from subagent_ended: it reaches the WebView before the
+     *  list that drops the shell. */
+    private _taskEndStatus = new Map<string, string>();
     @state() private _isBusy = appState.isBusy;
     @state() private _status = appState.status;
     /** A permission/Ask prompt is awaiting the user → hide the "waiting" spinner
@@ -479,6 +487,12 @@ export class CvApp extends LitElement {
         this._offs.push(
             bridge.onNotification(Msg.toWebView.cli.started, () => {
                 this._systemNotices?.dismissByKey(CLI_EXITED_KEY);
+                // A new process: the old one's shells died with it (the empty list sent just before
+                // filed them as done, though none ended), its task ids mean nothing to the new one,
+                // and its token totals start again from zero.
+                this._doneShells = [];
+                this._taskEndStatus = new Map();
+                appState.sessionTokens = null;
             }),
         );
 
@@ -696,6 +710,9 @@ export class CvApp extends LitElement {
             bridge.onNotification<ExchangeEndedNotification>(
                 Msg.toWebView.chat.exchangeEnded,
                 (data) => {
+                    if (data?.sessionTokens) {
+                        appState.sessionTokens = data.sessionTokens;
+                    }
                     // A turn can fail with nothing to show for it: max_turns, budget exhausted or a
                     // refusal produce no failing tool row, so without this the stream just stops and
                     // the user is left guessing. A visible notice is the only place this reaches them.
@@ -782,6 +799,10 @@ export class CvApp extends LitElement {
                     appState.sideQuestionDraft = '';
                     this._drawerTab = 'agents';
                     this._agentOutcomes.clear();
+                    // The same session read back keeps these: the process that ran them still lives.
+                    this._doneShells = [];
+                    this._taskEndStatus = new Map();
+                    appState.sessionTokens = null;
                     if (this._agentsPanel) {
                         this._agentsPanel.view = { kind: 'list' };
                         this._agentsPanel.resetTree();
@@ -1144,6 +1165,11 @@ export class CvApp extends LitElement {
             bridge.onNotification<SubagentEndedNotification>(
                 Msg.toWebView.chat.subagentEnded,
                 (d) => {
+                    const ended = shellEndStatus(d?.status);
+                    // Shells only: an agent's end is read from its own row.
+                    if (d?.taskId && ended && !this._subagentTasks.has(d.taskId)) {
+                        this._taskEndStatus.set(d.taskId, ended);
+                    }
                     if (!d?.taskId || !this._subagentTasks.has(d.taskId)) {
                         return;
                     }
@@ -1194,6 +1220,11 @@ export class CvApp extends LitElement {
                     // the CLI backgrounds Bash commands too, and those have no sub-agent row.
                     const prev = d?.taskId ? this._subagentTasks.get(d.taskId) : undefined;
                     if (!prev) {
+                        // A shell can end with this patch alone (killed), no subagent_ended after it.
+                        const ended = shellEndStatus(d?.status);
+                        if (d?.taskId && ended) {
+                            this._taskEndStatus.set(d.taskId, ended);
+                        }
                         return;
                     }
                     const m = new Map(this._subagentTasks);
@@ -1220,10 +1251,18 @@ export class CvApp extends LitElement {
                     // Kept for the tasks that have not arrived yet: this message beats
                     // subagent_started to the WebView, so the set has to outlive the call.
                     this._backgroundTaskIds = ids;
-                    this._shellTasks = shellTaskRows(d?.tasks, (toolUseId) => {
+                    const shells = shellTaskRows(d?.tasks, (toolUseId) => {
                         const command = this._transcript.findTool(toolUseId)?.data.input?.command;
                         return typeof command === 'string' ? command : undefined;
                     });
+                    this._doneShells = settleShells(
+                        this._shellTasks,
+                        shells,
+                        this._doneShells,
+                        this._taskEndStatus,
+                        Date.now(),
+                    );
+                    this._shellTasks = shells;
                     appState.shellTaskCount = this._shellTasks.length;
                     let changed = false;
                     const m = new Map(this._subagentTasks);
@@ -2471,12 +2510,14 @@ export class CvApp extends LitElement {
             content: html`<cv-agents-view
                 .rows=${this._agentRows}
                 .shellTasks=${this._shellTasks}
+                .doneShells=${this._doneShells}
                 .detail=${this._agentDetail}
                 .pendingToolUseId=${this._pendingToolUseId}
                 .sessionTitle=${this._sessionTitle}
                 .outcomeOf=${this._agentOutcomeOf}
                 .totalsOf=${this._agentTotalsOf}
                 ?open=${this._agentsOpen}
+                ?shown=${this._agentsOpen && this._activeDrawerTab() === 'agents'}
                 @agents-detail-change=${this._onAgentsDetailChange}
             ></cv-agents-view>`,
         });

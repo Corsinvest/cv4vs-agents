@@ -8,6 +8,7 @@ using Corsinvest.VisualStudio.Agents.Core.Panes;
 using Corsinvest.VisualStudio.Agents.Core.Sessions;
 using Microsoft.VisualStudio.Shell;
 using Newtonsoft.Json.Linq;
+using System;
 
 namespace Corsinvest.VisualStudio.Agents.Chat.Host;
 
@@ -17,7 +18,8 @@ namespace Corsinvest.VisualStudio.Agents.Chat.Host;
 internal sealed partial class WebViewMessageHandler(WebViewBridge bridge,
                                                    IClaudeClient client,
                                                    PaneEntry entry,
-                                                   OutputWindowLogger log)
+                                                   OutputWindowLogger log,
+                                                   Func<string, string> taskOutputPathOf)
 {
     // Subscribe to the stats indexer's completion once (first GetStats), so we forward a
     // StatsIndexDone notification to this WebView when a background pass finishes.
@@ -104,6 +106,10 @@ internal sealed partial class WebViewMessageHandler(WebViewBridge bridge,
                 HandleToolOutput(data, id);
                 break;
 
+            case BridgeMessages.FromWebView.Open.TaskOutput:
+                HandleTaskOutputOpen(data, id);
+                break;
+
             case BridgeMessages.FromWebView.Chat.GetSubagent:
                 HandleGetSubagent(data, id);
                 break;
@@ -138,6 +144,9 @@ internal sealed partial class WebViewMessageHandler(WebViewBridge bridge,
 
             case BridgeMessages.FromWebView.Chat.SubagentCancel:
                 HandleSubagentCancel(data, id);
+                break;
+            case BridgeMessages.FromWebView.Chat.GetTaskOutput:
+                HandleGetTaskOutput(data, id);
                 break;
 
             case BridgeMessages.FromWebView.Chat.SubagentDetach:

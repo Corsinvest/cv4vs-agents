@@ -85,6 +85,7 @@ public class BridgeGenerationSpec : GenerationSpec
             .Member(x => nameof(x.Response)).Null()
             .Member(x => nameof(x.FallbackNotice)).Null()
             .Member(x => nameof(x.Error)).Null();
+        AddInterface<TaskOutputResponse>();
         AddInterface<PromptsGoneNotification>();
         AddInterface<NoticeNotification>();
         AddInterface<ModelChangedNotification>();
@@ -117,7 +118,10 @@ public class BridgeGenerationSpec : GenerationSpec
             // Absent on every message that isn't an API failure, which is nearly all of them.
             .Member(x => nameof(x.Error)).Null()
             .Member(x => nameof(x.Usage)).Null();
-        AddInterface<ExchangeEndedNotification>().Member(x => nameof(x.Usage)).Null();
+        AddInterface<SessionTokensDto>();
+        AddInterface<ExchangeEndedNotification>()
+            .Member(x => nameof(x.Usage)).Null()
+            .Member(x => nameof(x.SessionTokens)).Null();
         AddInterface<EvictMessagesNotification>();
         AddInterface<IdeContextNotification>();
         AddInterface<CliErrorNotification>();
@@ -232,6 +236,8 @@ public class BridgeGenerationSpec : GenerationSpec
         AddInterface<GetCompactSummaryRequest>().Member(x => nameof(x.SessionId)).Optional();
         AddInterface<SubagentCancelNotification>();
         AddInterface<SubagentDetachNotification>();
+        AddInterface<GetTaskOutputRequest>();
+        AddInterface<TaskOutputOpenNotification>();
         AddInterface<SetPromptSuggestionsPausedNotification>();
         AddInterface<CancelPromptRequest>();
         AddInterface<SideQuestionHistoryItem>();

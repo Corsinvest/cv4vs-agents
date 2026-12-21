@@ -317,6 +317,13 @@ public partial class ChatPaneControl
             // never surface them in the chat UI.
             if (e.IsMeta) { return; }
             var previewLines = AgentsOptions.Chat.PreviewLines;
+            // A Bash call run in the background names its task and its output file here, and
+            // nowhere else until the task ends. A sub-agent's calls come through too.
+            if (e.ToolUseResult?.Val("backgroundTaskId", (string)null) is { Length: > 0 } bgTask
+                && e.ToolUseResult.Val("backgroundOutputPath", (string)null) is { Length: > 0 } bgPath)
+            {
+                _taskOutputPaths[bgTask] = bgPath;
+            }
             var agentId = e.ToolUseResult?["agentId"]?.Value<string>();
             ContentBlockTranslator.EmitUser(e.Content,
                                             previewLines,
@@ -360,6 +367,7 @@ public partial class ChatPaneControl
                 DurationMs = e.DurationMs,
                 IsError = e.IsError,
                 Usage = ContentBlockTranslator.ToUsageDto(e.Usage),
+                SessionTokens = ClaudeClient.ParseSessionTokens(e.ModelUsage),
                 ErrorText = e.ErrorText ?? "",
                 // terminal_reason is the finer cause when present; the subtype always identifies
                 // the failure family, so it's the fallback rather than nothing.
@@ -622,6 +630,10 @@ public partial class ChatPaneControl
             else if (subtype == ClientMessages.SystemSubtype.TaskNotification)
             {
                 _taskToolUseIds.Remove(obj.Val("task_id", ""));
+                if (obj.Val("output_file", (string)null) is { Length: > 0 } outputFile)
+                {
+                    _taskOutputPaths[obj.Val("task_id", "")] = outputFile;
+                }
                 _bridge.Send(BridgeMessages.ToWebView.Chat.SubagentEnded, new Contracts.SubagentEndedNotification
                 {
                     TaskId = obj.Val("task_id", ""),
@@ -889,6 +901,7 @@ public partial class ChatPaneControl
             // auto-restart, which reaches here without anyone having decided to respawn.
             AbandonTurnState();
             _taskToolUseIds.Clear();
+            _taskOutputPaths.Clear();
             _backgroundTasks = [];
             SendBackgroundTasks();
 

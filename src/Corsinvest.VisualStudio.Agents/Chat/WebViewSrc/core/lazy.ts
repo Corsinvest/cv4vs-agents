@@ -12,6 +12,7 @@ import {
     GetSubagentReq,
     ListSubagentsReq,
     GetContextUsageReq,
+    GetTaskOutputReq,
     GetStatsReq,
     PluginListReq,
     MarketplaceListReq,
@@ -24,6 +25,8 @@ import type {
     OpenDocumentNotification,
     OpenAttachmentNotification,
     GetContextUsageResponse,
+    TaskOutputResponse,
+    TaskOutputOpenNotification,
     StatsScopeDto,
     StatsRangeDto,
     StatsResponse,
@@ -85,6 +88,19 @@ export function fetchCompactSummary(
  *  timeout / error-response (the dialog then shows an "unavailable" state). */
 export function fetchContextUsage(): Promise<GetContextUsageResponse> {
     return bridge.sendRequest(GetContextUsageReq, {});
+}
+
+/** The tail of a background shell's output, for its detail in the agents drawer. Rejects on
+ *  timeout / error-response (the CLI refused, or has no such request). */
+export function fetchTaskOutput(taskId: string): Promise<TaskOutputResponse> {
+    return bridge.sendRequest(GetTaskOutputReq, { taskId });
+}
+
+/** Opens a background shell's whole output file in the editor, read-only. One-way. */
+export function openTaskOutput(taskId: string): void {
+    bridge.sendNotification<TaskOutputOpenNotification>(Msg.fromWebView.open.taskOutput, {
+        taskId,
+    });
 }
 
 /** Fetch aggregated usage statistics for the Statistics dialog. Reads only the host's on-disk

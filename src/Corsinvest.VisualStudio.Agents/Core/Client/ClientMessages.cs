@@ -98,6 +98,9 @@ internal static class ClientMessages
         public const string McpToggle = "mcp_toggle";
         public const string McpStatus = "mcp_status";
         public const string StopTask = "stop_task";
+        // The tail of a background task's output (8 KB at most), with its total size. Answers for a
+        // task that has already ended too.
+        public const string GetTaskOutput = "get_task_output";
         // Detach a running task from the turn: the blocking tool call returns at once and the turn
         // carries on, while the task keeps going and reports its end as usual. With a tool_use_id,
         // only that one; without, all of them, the CLI's own Ctrl+B.

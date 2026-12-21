@@ -107,6 +107,18 @@ public class GetSubagentRequest
     public string SessionId { get; set; }
 }
 
+/// <summary>The tail of a background task's output (get_task_output), polled by a shell's detail.</summary>
+public class GetTaskOutputRequest
+{
+    public string TaskId { get; set; }
+}
+
+/// <summary>Open a background task's whole output file in the editor (open_task_output).</summary>
+public class TaskOutputOpenNotification
+{
+    public string TaskId { get; set; }
+}
+
 /// <summary>List a session's past sub-agents (list_subagents). sessionId optional (falls back to
 /// the client's current session).</summary>
 public class ListSubagentsRequest

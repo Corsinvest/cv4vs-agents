@@ -392,10 +392,6 @@ cv-elapsed.cv-agents-time {
     padding: 2px 8px 0;
     border-top: 1px solid var(--colorNeutralStroke2);
 }
-/* Nothing to open: the row is no target, only its Stop is. */
-.cv-agents-row.cv-agents-shell-row {
-    cursor: default;
-}
 /* Like "N agents" at the top: normal case, the count's size and colour. */
 .cv-agents-shells-head {
     min-height: 24px;
@@ -474,6 +470,27 @@ cv-elapsed.cv-agents-time {
     padding: 0 4px;
     font-weight: var(--fontWeightSemibold);
     color: var(--colorNeutralForeground1);
+}
+
+/* The shell's title takes the room the crumbs would. */
+.cv-agents-shell-title {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+}
+/* The tail of a background shell's output. The body scrolls, not the block, so the header stays
+ * pinned and the follow-the-end logic is the agents' one. */
+.cv-agents-shell-output {
+    margin: 6px 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--fontFamilyMonospace);
+    font-size: var(--fontSizeBase200);
+    color: var(--colorNeutralForeground1);
+}
+.cv-agents-shell-note {
+    padding: 6px 0 0;
+    color: var(--colorNeutralForeground3);
 }
 
 /* The agent's steps (cv-transcript), with the chat's own rows: a flex column like .cv-exchange,

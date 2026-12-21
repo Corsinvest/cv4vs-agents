@@ -382,6 +382,16 @@ public class SideQuestionResponse
     public string Error { get; set; }
 }
 
+/// <summary>The answer to get_task_output: the tail of a background task's output, as the CLI
+/// keeps it (8 KB at most). Truncated says TotalBytes is more than Output holds.</summary>
+public class TaskOutputResponse
+{
+    public string TaskId { get; set; } = "";
+    public string Output { get; set; } = "";
+    public long TotalBytes { get; set; }
+    public bool Truncated { get; set; }
+}
+
 /// <summary>The answer to cancel_cli_prompt. Cancelled is false when the CLI had already read
 /// the prompt: it is then part of the conversation and stays on screen.</summary>
 public class CancelPromptResponse
@@ -869,6 +879,17 @@ public class IdeContextNotification
     public int EndLine { get; set; }
 }
 
+/// <summary>What this process has consumed so far (a resumed session starts again from zero),
+/// summed over every model (sub-agents and the CLI's own side calls included), from a result's
+/// modelUsage. CacheRead is kept apart from the rest: it re-reads the same context every turn.</summary>
+public class SessionTokensDto
+{
+    public long Input { get; set; }
+    public long Output { get; set; }
+    public long CacheWrite { get; set; }
+    public long CacheRead { get; set; }
+}
+
 /// <summary>Turn finished (chat_exchange_ended): cost/duration for the result line.
 /// usage is null when the result carried none. No context window: the gauge reads the CLI's own
 /// from get_context_usage, which knows when the CLI lowers it.</summary>
@@ -878,6 +899,8 @@ public class ExchangeEndedNotification
     public long DurationMs { get; set; }
     public bool IsError { get; set; }
     public ContextUsageDto Usage { get; set; }
+    /// <summary>The session's running totals; null when the result carried no modelUsage.</summary>
+    public SessionTokensDto SessionTokens { get; set; }
 
     /// <summary>Why the turn failed (only with IsError): the CLI's own message. May be empty
     /// even on a failure: the label below is what always identifies the cause.</summary>

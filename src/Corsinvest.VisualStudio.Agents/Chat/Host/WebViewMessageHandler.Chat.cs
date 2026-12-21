@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
+using Corsinvest.VisualStudio.Agents.Core.Client;
 using Corsinvest.VisualStudio.Agents.Core.Sessions;
 using Corsinvest.VisualStudio.Agents.Helpers;
 using Corsinvest.VisualStudio.Agents.Options;
@@ -212,6 +213,25 @@ internal sealed partial class WebViewMessageHandler
             var taskId = data.ToObject<Contracts.SubagentCancelNotification>().TaskId ?? "";
             if (!string.IsNullOrEmpty(taskId)) { _ = client?.StopTaskAsync(taskId); }
         }
+    }
+
+    private void HandleGetTaskOutput(JObject data, int? id)
+    {
+        if (id is not int reqId) { return; }
+        var taskId = data.ToObject<Contracts.GetTaskOutputRequest>().TaskId ?? "";
+        ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+        {
+            var dto = string.IsNullOrEmpty(taskId) || client is null
+                ? null
+                : ClaudeClient.ParseTaskOutput(await client.GetTaskOutputAsync(taskId));
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            if (dto is null)
+            {
+                bridge.SendError(BridgeMessages.ToWebView.Chat.TaskOutput, reqId, "task output unavailable");
+                return;
+            }
+            bridge.SendResponse(BridgeMessages.ToWebView.Chat.TaskOutput, reqId, dto);
+        }).FileAndForget(nameof(WebViewMessageHandler));
     }
 
     private void HandleSubagentDetach(JObject data, int? id)

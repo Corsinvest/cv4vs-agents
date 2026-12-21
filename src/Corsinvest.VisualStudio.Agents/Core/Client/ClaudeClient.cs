@@ -827,6 +827,50 @@ internal sealed partial class ClaudeClient : IClaudeClient
     public Task StopTaskAsync(string taskId)
         => SendControlRequestAsync(ClientMessages.ControlSubtype.StopTask, new { task_id = taskId });
 
+    /// <summary>Polled every second while a shell's detail is open, so a failure is a Warn and a
+    /// null, not an exception: the WebView keeps the last tail it had.</summary>
+    public async Task<JObject> GetTaskOutputAsync(string taskId)
+    {
+        try
+        {
+            return await SendControlRequestAsync(ClientMessages.ControlSubtype.GetTaskOutput, new { task_id = taskId });
+        }
+        catch (Exception ex)
+        {
+            _log.Warn($"[client] get_task_output failed (task={taskId}): {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Sums a result's modelUsage over its models. Null when there is none to sum.</summary>
+    internal static Contracts.SessionTokensDto ParseSessionTokens(JObject modelUsage)
+    {
+        if (modelUsage is null || !modelUsage.HasValues) { return null; }
+        var t = new Contracts.SessionTokensDto();
+        foreach (var p in modelUsage.Properties())
+        {
+            if (p.Value is not JObject m) { continue; }
+            t.Input += m["inputTokens"]?.Value<long?>() ?? 0;
+            t.Output += m["outputTokens"]?.Value<long?>() ?? 0;
+            t.CacheWrite += m["cacheCreationInputTokens"]?.Value<long?>() ?? 0;
+            t.CacheRead += m["cacheReadInputTokens"]?.Value<long?>() ?? 0;
+        }
+        return t;
+    }
+
+    /// <summary>Mapped by hand: the wire is snake_case. Null when there is no output field, which
+    /// is not the same as an empty one (a command that has printed nothing yet).</summary>
+    internal static Contracts.TaskOutputResponse ParseTaskOutput(JObject resp)
+        => resp?["output"]?.Type == JTokenType.String
+            ? new Contracts.TaskOutputResponse
+            {
+                TaskId = resp.Val("task_id", ""),
+                Output = resp.Value<string>("output"),
+                TotalBytes = resp["total_bytes"]?.Value<long>() ?? 0,
+                Truncated = resp.ValBool("truncated") ?? false,
+            }
+            : null;
+
     /// <summary>Detach a running task from the turn: the blocking tool call returns at once and the
     /// turn carries on, while the task keeps going and reports its end as usual.
     /// <para>Keyed by tool_use_id, not task_id: that is what the CLI takes here. Omitting it

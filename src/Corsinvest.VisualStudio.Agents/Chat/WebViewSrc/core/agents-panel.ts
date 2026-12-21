@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 import type {
+    SessionTokensDto,
     AgentRunTotalsDto,
     BackgroundTaskDto,
     SubagentSummaryDto,
@@ -560,14 +561,27 @@ export function sessionName(title: string | null | undefined): string {
     return title?.trim() || 'This chat';
 }
 
-/** "Idle · Opus 4.8 · 75k tokens in context": a part not known yet is left out. `context` comes
- *  formatted. */
+/** "Idle · Opus 4.8 · 75k tokens in context · 412k used": a part not known yet is left out.
+ *  `context` and `used` come formatted. */
 export function statusLine(
     head: string,
     model: string | null | undefined,
     context: string | null | undefined,
+    used: string | null,
 ): string {
-    return [head, model, context ? `${context} tokens in context` : ''].filter(Boolean).join(' · ');
+    return [head, model, context ? `${context} tokens in context` : '', used ? `${used} used` : '']
+        .filter(Boolean)
+        .join(' · ');
+}
+
+/** What the session has consumed: cache reads are left out, since every turn re-reads the same
+ *  context and they would swamp the figure. */
+export function usedTokens(t: SessionTokensDto | null | undefined): number {
+    return t ? t.input + t.output + t.cacheWrite : 0;
+}
+
+export function usedTip(t: SessionTokensDto): string {
+    return `Input ${t.input} · Output ${t.output} · Cache write ${t.cacheWrite} · Cache read ${t.cacheRead} (not counted)`;
 }
 
 /** What a row shows on the right. A running agent keeps its live figures. A finished one takes
@@ -714,6 +728,61 @@ export function shellTaskRows(
                 (a.startedAt ?? Infinity) - (b.startedAt ?? Infinity) ||
                 (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0),
         );
+}
+
+/** A background shell command that has ended, kept for the session so its output can still be
+ *  read: the CLI's list drops a command the moment it ends. */
+export interface DoneShellRow extends ShellTaskRow {
+    /** ms, when this page saw it leave the list. */
+    endedAt: number;
+    /** The CLI's task_notification status: completed, failed, stopped. */
+    status: string;
+}
+
+/** The done list once `next` replaces `prev`: what left the list goes on top, with the status its
+ *  end notification reported (that arrives first), else completed. The same array when nothing
+ *  ended, so a caller can skip the update. */
+export function settleShells(
+    prev: readonly ShellTaskRow[],
+    next: readonly ShellTaskRow[],
+    done: readonly DoneShellRow[],
+    statusOf: ReadonlyMap<string, string>,
+    now: number,
+): readonly DoneShellRow[] {
+    const still = new Set(next.map((t) => t.taskId));
+    const known = new Set(done.map((d) => d.taskId));
+    const ended = prev
+        .filter((t) => !still.has(t.taskId) && !known.has(t.taskId))
+        .map((t) => ({ ...t, endedAt: now, status: statusOf.get(t.taskId) ?? 'completed' }));
+    return ended.length === 0 ? done : [...ended.reverse(), ...done];
+}
+
+/** How a task ended, as the Done rows show it: the CLI's `killed` (a task_updated patch, which
+ *  can be the only end signal) reads as stopped. Undefined for a status that ends nothing. */
+export function shellEndStatus(status: string | null | undefined): string | undefined {
+    return status === 'killed'
+        ? 'stopped'
+        : isTaskRunning(status ?? undefined)
+          ? undefined
+          : status!;
+}
+
+/** A shell's dot: running, else the way it ended (completed is plain done). */
+export function shellDot(running: boolean, status: string | undefined): string {
+    return running ? 'running' : status === 'failed' || status === 'stopped' ? status : 'done';
+}
+
+export function shellCounts(
+    running: readonly ShellTaskRow[],
+    done: readonly DoneShellRow[],
+): { running: number; finished: number } {
+    return { running: running.length, finished: done.length };
+}
+
+/** The session's state word: a turn at work, else work still running in the background (shells,
+ *  background agents), else idle. */
+export function sessionHead(busy: boolean, background: number): string {
+    return busy ? 'Working' : background > 0 ? 'Background' : 'Idle';
 }
 
 export function isTaskRunning(status: string | undefined): boolean {

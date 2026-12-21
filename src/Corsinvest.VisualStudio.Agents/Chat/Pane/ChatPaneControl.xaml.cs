@@ -331,6 +331,9 @@ public partial class ChatPaneControl : PaneControlBase
     private bool _initialized;
     // task_id to the tool call that launched it, from task_started; per process.
     private readonly Dictionary<string, string> _taskToolUseIds = new(StringComparer.Ordinal);
+    // task_id to the file a background shell writes its output to, for "Open full output". Kept
+    // past the task's end: the file stays, and a detail left open can still ask for it. UI thread.
+    private readonly Dictionary<string, string> _taskOutputPaths = new(StringComparer.Ordinal);
     // The last background task list sent, re-sent when a listed task's task_started arrives late.
     private Contracts.BackgroundTaskDto[] _backgroundTasks = [];
     // The three axes of "what is this pane doing". Independent on purpose: a turn can end while
@@ -876,7 +879,8 @@ public partial class ChatPaneControl : PaneControlBase
             McpMessageHandler = json => Mcp.McpServerHost.Instance.ServeMcpMessageAsync(json)
         };
         AttachClientEvents(_client);
-        _handler = new WebViewMessageHandler(_bridge, _client, Entry, _log);
+        _handler = new WebViewMessageHandler(_bridge, _client, Entry, _log,
+            taskId => _taskOutputPaths.TryGetValue(taskId, out var path) ? path : null);
         // The status bar reads usage from this pane's process instead of starting one of its own. Null
         // before init has answered, or when get_usage fails: an error must not read as "no limits".
         Entry.FetchUsageAction = async () =>
