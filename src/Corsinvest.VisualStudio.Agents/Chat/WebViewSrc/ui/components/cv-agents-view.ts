@@ -6,7 +6,9 @@ import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import './cv-elapsed';
 import './cv-transcript';
-import { formatDuration, formatTokens } from '../helpers/format';
+import { formatBytes, formatDuration, formatTokens } from '../helpers/format';
+import { fetchTaskOutput, openTaskOutput } from '../../core/lazy';
+import { ShellOutputPoller, shellPollStep, type ShellOutputState } from '../../core/shell-output';
 import { bridge } from '../../core/bridge';
 import { Msg } from '../../core/bridge-messages';
 import { state as appState } from '../../core/state';
@@ -28,8 +30,14 @@ import {
     type AgentGroup,
     type AgentRef,
     type AgentRow,
+    type DoneShellRow,
     type ShellTaskRow,
     type TreeRow,
+    sessionHead,
+    shellCounts,
+    usedTip,
+    usedTokens,
+    shellDot,
 } from '../../core/agents-panel';
 import type {
     AgentRunTotalsDto,
@@ -41,7 +49,12 @@ import type { AgentOpenDetail } from './cv-tool-row';
 
 /** 'session' is the root's own page: the session's state and its agents' counts. */
 export type AgentsPanelView =
-    { kind: 'list' } | { kind: 'session' } | { kind: 'detail'; stack: string[] };
+    | { kind: 'list' }
+    | { kind: 'session' }
+    | { kind: 'detail'; stack: string[] }
+    /** A background shell's output. The label is kept here: the row leaves the list when the
+     *  command ends, and the detail stays open. */
+    | { kind: 'shell'; taskId: string; label: string };
 
 /** The steps of the agent on top of the detail stack, as cv-app holds them: under its Agent row
  *  in the transcript, or read from its file alone when the chat has no such row. */
@@ -75,8 +88,12 @@ export class CvAgentsView extends LitElement {
     @property({ attribute: false }) rows: readonly AgentRow[] = [];
     /** shellTaskRows' list: the shell commands running in the background. */
     @property({ attribute: false }) shellTasks: readonly ShellTaskRow[] = [];
+    /** The shells that ended this session, newest first. */
+    @property({ attribute: false }) doneShells: readonly DoneShellRow[] = [];
     /** The drawer's own state: closing it takes the view back to the list. */
     @property({ type: Boolean }) open = false;
+    /** The drawer is open on this tab: another tab keeps this one rendered but out of sight. */
+    @property({ type: Boolean }) shown = false;
     @property({ attribute: false }) view: AgentsPanelView = { kind: 'list' };
     @property({ attribute: false }) detail: AgentDetail | null = null;
     /** The call awaiting approval stays visible whatever the view mode, as in the chat. */
@@ -99,7 +116,19 @@ export class CvAgentsView extends LitElement {
     /** The Done group, opened: kept while the drawer is open, reset on close and on a new
      *  session. */
     @state() private _doneOpen = false;
+    /** The finished shells' group, opened: like the agents' Done. */
+    @state() private _shellDoneOpen = false;
     private _openedFrom: string | null = null;
+    /** The shell whose detail is open, so Back lands on its row. */
+    private _openedShell: string | null = null;
+    @state() private _shellOutput: ShellOutputState | null = null;
+    private _pollerTask: string | null = null;
+    private _pollerPaused = false;
+    private readonly _poller = new ShellOutputPoller(
+        (taskId) => fetchTaskOutput(taskId),
+        (s) => (this._shellOutput = s),
+    );
+    private readonly _onVisibility = (): void => this._syncPoller();
     /** The detail was scrolled to its end before this update: a running agent is followed. */
     private _follow = false;
     @query('.cv-agents-body') private _body!: HTMLElement | null;
@@ -109,7 +138,14 @@ export class CvAgentsView extends LitElement {
     constructor() {
         super();
         // The session row and page show the main turn's state, model and context.
-        this._subs.rerenderOn('ui', 'isBusy', 'contextUsage', 'currentModel', 'models');
+        this._subs.rerenderOn(
+            'ui',
+            'isBusy',
+            'contextUsage',
+            'sessionTokens',
+            'currentModel',
+            'models',
+        );
     }
 
     /** Light DOM on purpose: the detail renders an agent's transcript with the chat's own
@@ -136,6 +172,68 @@ export class CvAgentsView extends LitElement {
         }
         const stack = this.view.kind === 'detail' ? [...this.view.stack, key] : [key];
         this.view = { kind: 'detail', stack };
+    }
+
+    override connectedCallback(): void {
+        super.connectedCallback();
+        document.addEventListener('visibilitychange', this._onVisibility);
+    }
+
+    override disconnectedCallback(): void {
+        super.disconnectedCallback();
+        document.removeEventListener('visibilitychange', this._onVisibility);
+        this._stopPoller();
+    }
+
+    private _shellRunning(taskId: string): boolean {
+        return this.shellTasks.some((t) => t.taskId === taskId);
+    }
+
+    /** Polls only while a shell's detail is open and someone can see it. */
+    private _syncPoller(): void {
+        const v = this.view;
+        const shellTaskId = v.kind === 'shell' ? v.taskId : null;
+        const step = shellPollStep({
+            shellTaskId,
+            polledTaskId: this._pollerTask,
+            paused: this._pollerPaused,
+            visible: this.shown && document.visibilityState !== 'hidden',
+            running: shellTaskId !== null && this._shellRunning(shellTaskId),
+        });
+        switch (step) {
+            case 'stop':
+                this._stopPoller();
+                break;
+            case 'pause':
+                // Paused, not left: the tail on screen stays until it is visible again.
+                this._poller.stop();
+                this._pollerPaused = true;
+                break;
+            case 'start':
+                this._pollerTask = shellTaskId;
+                this._pollerPaused = false;
+                this._shellOutput = null;
+                this._poller.start(shellTaskId!, this._shellRunning(shellTaskId!));
+                break;
+            case 'resume':
+                this._pollerPaused = false;
+                this._poller.start(shellTaskId!, this._shellRunning(shellTaskId!));
+                break;
+            case 'ended':
+                this._poller.ended();
+                break;
+        }
+    }
+
+    private _stopPoller(): void {
+        this._poller.stop();
+        this._pollerTask = null;
+        this._pollerPaused = false;
+    }
+
+    private _openShell(t: ShellTaskRow): void {
+        this._openedShell = t.taskId;
+        this.view = { kind: 'shell', taskId: t.taskId, label: t.label };
     }
 
     /** A new session: its rows are not the ones the choices were made on. */
@@ -252,6 +350,35 @@ export class CvAgentsView extends LitElement {
     }
 
     private _back = (): void => {
+        if (this.view.kind === 'shell') {
+            this.view = { kind: 'list' };
+            const from = this._openedShell;
+            void this.updateComplete.then(() => {
+                const row = from
+                    ? this.querySelector<HTMLElement>(
+                          `.cv-agents-shell-row[data-task="${CSS.escape(from)}"] .cv-agents-details`,
+                      )
+                    : null;
+                if (row) {
+                    row.focus();
+                } else if (
+                    from &&
+                    !this._shellDoneOpen &&
+                    this.doneShells.some((d) => d.taskId === from)
+                ) {
+                    // Ended while its detail was open: it is under the closed Done now.
+                    this._shellDoneOpen = true;
+                    void this.updateComplete.then(() =>
+                        this.querySelector<HTMLElement>(
+                            `.cv-agents-shell-row[data-task="${CSS.escape(from)}"] .cv-agents-details`,
+                        )?.focus(),
+                    );
+                } else {
+                    this._focusIn(null);
+                }
+            });
+            return;
+        }
         if (this.view.kind === 'session') {
             this.view = { kind: 'list' };
             void this.updateComplete.then(() =>
@@ -319,21 +446,25 @@ export class CvAgentsView extends LitElement {
                 this.view = { kind: 'list' };
             }
             this._doneOpen = false;
+            this._shellDoneOpen = false;
         }
         const body = this._body;
         this._follow =
             !changed.has('view') &&
-            this.view.kind === 'detail' &&
+            (this.view.kind === 'detail' || this.view.kind === 'shell') &&
             !!body &&
             body.scrollHeight - body.scrollTop - body.clientHeight < 4;
     }
 
     protected override updated(changed: PropertyValues): void {
         this._publishStack();
+        if (changed.has('view') || changed.has('shellTasks') || changed.has('shown')) {
+            this._syncPoller();
+        }
         const body = this._body;
         if (body && changed.has('view')) {
             body.scrollTop = 0;
-        } else if (body && this._follow && this._topRunning()) {
+        } else if (body && this._follow && (this._topRunning() || this.view.kind === 'shell')) {
             // After the rows inside have rendered their own new content too.
             requestAnimationFrame(() => (body.scrollTop = body.scrollHeight));
         }
@@ -594,10 +725,12 @@ export class CvAgentsView extends LitElement {
         const name = sessionName(this.sessionTitle);
         const open = this._rootOpen;
         const usage = appState.contextUsage;
+        const used = appState.sessionTokens;
         const line = statusLine(
             'Main agent',
             appState.currentModel ? modelLabelShort(appState.currentModel) : null,
             usage ? formatTokens(consumedTokens(usage)) : null,
+            used ? formatTokens(usedTokens(used)) : null,
         );
         return html`<div class="cv-agents-row cv-agents-root" @click=${() => this._openSession()}>
             <button
@@ -618,7 +751,11 @@ export class CvAgentsView extends LitElement {
                 <div class="cv-agents-line">
                     <span class="cv-agents-desc" data-tip=${name}>${name}</span>
                 </div>
-                <div class="cv-agents-meta"><span class="cv-agents-now">${line}</span></div>
+                <div class="cv-agents-meta">
+                    <span class="cv-agents-now" data-tip=${used ? usedTip(used) : nothing}
+                        >${line}</span
+                    >
+                </div>
             </div>
             <button
                 class="cv-icon-btn cv-agents-details"
@@ -637,25 +774,30 @@ export class CvAgentsView extends LitElement {
 
     private _renderList() {
         const total = this.rows.length;
+        const shells = this.shellTasks.length + this.doneShells.length;
         const parts = total > 0 ? agentList(this.rows, this._expand) : null;
+        // Agents and shells together are "tasks"; agents alone keep their own word.
+        const all = total + shells;
+        const head =
+            shells === 0
+                ? `${total} ${total === 1 ? 'agent' : 'agents'}`
+                : `${all} ${all === 1 ? 'task' : 'tasks'}`;
         return html`
             ${
                 // Also with no agents while a shell runs: Stop all lives in this row.
-                total > 0 || this.shellTasks.length > 0
+                all > 0
                     ? html`<div class="cv-agents-total">
-                          <span
-                              >${
-                                  total > 0
-                                      ? `${total} ${total === 1 ? 'agent' : 'agents'}`
-                                      : `${this.shellTasks.length} ${this.shellTasks.length === 1 ? 'task' : 'tasks'}`
-                              }</span
-                          >
+                          <span>${head}</span>
                           ${this._stopAllBtn()}
                       </div>`
                     : nothing
             }
             ${this._rootRow()}
-            ${total === 0 ? html`<div class="cv-agents-empty cv-agents-none">No agents yet</div>` : nothing}
+            ${
+                all === 0
+                    ? html`<div class="cv-agents-empty cv-agents-none">No agents yet</div>`
+                    : nothing
+            }
             ${
                 this._rootOpen && parts
                     ? html`<div class="cv-agents-under-root">
@@ -670,23 +812,82 @@ export class CvAgentsView extends LitElement {
     }
 
     /** VS Code's agent map keeps these apart from the agents: under a rule, after everything
-     *  else, and only while one runs (the list drops a command when it ends). No detail to open
-     *  yet, so the row is no target and has no `>`. */
+     *  else, and only while one runs (the list drops a command when it ends). */
     private _shellSection() {
         const tasks = this.shellTasks;
-        if (tasks.length === 0) {
+        const done = this.doneShells;
+        if (tasks.length === 0 && done.length === 0) {
             return nothing;
         }
+        const open = this._shellDoneOpen;
         return html`<div class="cv-agents-shells">
-            <div class="cv-agents-shells-head">
-                ${tasks.length} background ${tasks.length === 1 ? 'task' : 'tasks'}
-            </div>
+            ${
+                tasks.length > 0
+                    ? html`<div class="cv-agents-shells-head">
+                          ${tasks.length} background ${tasks.length === 1 ? 'task' : 'tasks'}
+                      </div>`
+                    : nothing
+            }
             ${tasks.map((t) => this._shellRow(t))}
+            ${
+                done.length > 0
+                    ? html`<button
+                              class="cv-agents-group-head cv-agents-group-toggle"
+                              type="button"
+                              aria-expanded=${open ? 'true' : 'false'}
+                              @mousedown=${(e: Event) => e.preventDefault()}
+                              @click=${() => (this._shellDoneOpen = !open)}
+                          >
+                              <span class="cv-icon cv-icon-chevron-right"></span>
+                              Done · ${done.length}
+                          </button>
+                          ${open ? done.map((d) => this._doneShellRow(d)) : nothing}`
+                    : nothing
+            }
+        </div>`;
+    }
+
+    private _doneShellRow(d: DoneShellRow) {
+        const state = shellDot(false, d.status);
+        const span = d.startedAt && d.endedAt >= d.startedAt ? d.endedAt - d.startedAt : 0;
+        return html`<div
+            class="cv-agents-row cv-agents-shell-row"
+            data-task=${d.taskId}
+            @click=${() => this._openShell(d)}
+        >
+            <span class="cv-agents-twisty-space"></span>
+            <span class="cv-agents-dot ${state}"></span>
+            <div class="cv-agents-main">
+                <div class="cv-agents-line">
+                    <span class="cv-agents-desc" data-tip=${d.label}>${d.label}</span>
+                    ${span > 0 ? html`<span class="cv-agents-time">${formatDuration(span)}</span>` : nothing}
+                </div>
+                <div class="cv-agents-meta">
+                    <span class="cv-agents-now">shell · ${d.status}</span>
+                </div>
+            </div>
+            <span class="cv-agents-btn-space"></span>
+            <button
+                class="cv-icon-btn cv-agents-details"
+                type="button"
+                data-tip="Details"
+                aria-label=${`Details of ${d.label}`}
+                @click=${(e: Event) => {
+                    e.stopPropagation();
+                    this._openShell(d);
+                }}
+            >
+                <span class="cv-icon cv-icon-chevron-right"></span>
+            </button>
         </div>`;
     }
 
     private _shellRow(t: ShellTaskRow) {
-        return html`<div class="cv-agents-row cv-agents-shell-row" data-task=${t.taskId}>
+        return html`<div
+            class="cv-agents-row cv-agents-shell-row"
+            data-task=${t.taskId}
+            @click=${() => this._openShell(t)}
+        >
             <span class="cv-agents-twisty-space"></span>
             <span class="cv-agents-dot running"></span>
             <div class="cv-agents-main">
@@ -708,9 +909,24 @@ export class CvAgentsView extends LitElement {
                 type="button"
                 data-tip="Stop"
                 aria-label=${`Stop ${t.label}`}
-                @click=${() => this._stop(t.taskId)}
+                @click=${(e: Event) => {
+                    e.stopPropagation();
+                    this._stop(t.taskId);
+                }}
             >
                 <span class="cv-icon cv-icon-stop"></span>
+            </button>
+            <button
+                class="cv-icon-btn cv-agents-details"
+                type="button"
+                data-tip="Details"
+                aria-label=${`Details of ${t.label}`}
+                @click=${(e: Event) => {
+                    e.stopPropagation();
+                    this._openShell(t);
+                }}
+            >
+                <span class="cv-icon cv-icon-chevron-right"></span>
             </button>
         </div>`;
     }
@@ -751,21 +967,30 @@ export class CvAgentsView extends LitElement {
         const usage = appState.contextUsage;
         const { working, finished } = agentCounts(this.rows);
         const total = working + finished;
+        const shells = shellCounts(this.shellTasks, this.doneShells);
+        const shellTotal = shells.running + shells.finished;
+        const background =
+            shells.running + this.rows.filter((r) => r.running && r.background).length;
+        const head = sessionHead(busy, background);
+        const used = appState.sessionTokens;
         const state = statusLine(
-            busy ? 'Working' : 'Idle',
+            head,
             appState.currentModel ? modelLabelShort(appState.currentModel) : null,
             usage ? formatTokens(consumedTokens(usage)) : null,
+            used ? formatTokens(usedTokens(used)) : null,
         );
         return html`<div class="cv-agents-detail-head">
                 ${this._iconBtn('chevron-left', 'Back', this._back)}
-                <span class="cv-agents-dot ${busy ? 'running' : ''}"></span>
+                <span class="cv-agents-dot ${head === 'Idle' ? '' : 'running'}"></span>
                 <nav class="cv-agents-crumbs" aria-label="Agent path">
                     ${this._crumbCurrent(sessionName(this.sessionTitle))}
                 </nav>
                 ${this._stopAllBtn()}
             </div>
             <div class="cv-agents-session">
-                <div class="cv-agents-session-state">${state}</div>
+                <div class="cv-agents-session-state" data-tip=${used ? usedTip(used) : nothing}>
+                    ${state}
+                </div>
                 <div class="cv-agents-section-head">
                     <span>${total} ${total === 1 ? 'agent' : 'agents'}</span>
                 </div>
@@ -775,7 +1000,75 @@ export class CvAgentsView extends LitElement {
                 <div class="cv-agents-session-count">
                     <span class="cv-agents-dot done"></span>${finished} finished
                 </div>
+                ${
+                    shellTotal > 0
+                        ? html`<div class="cv-agents-section-head">
+                                  <span
+                                      >${shellTotal} ${shellTotal === 1 ? 'shell' : 'shells'}</span
+                                  >
+                              </div>
+                              <div class="cv-agents-session-count">
+                                  <span class="cv-agents-dot working"></span>${shells.running}
+                                  running
+                              </div>
+                              <div class="cv-agents-session-count">
+                                  <span class="cv-agents-dot done"></span>${shells.finished}
+                                  finished
+                              </div>`
+                        : nothing
+                }
             </div>`;
+    }
+
+    /** The tail the CLI keeps of the command's output (8 KB), followed while it runs. */
+    private _renderShell(v: { taskId: string; label: string }) {
+        const running = this._shellRunning(v.taskId);
+        const out = this._shellOutput;
+        return html`<div class="cv-agents-detail-head">
+                ${this._iconBtn('chevron-left', 'Back', this._back)}
+                <span
+                    class="cv-agents-dot ${shellDot(
+                        running,
+                        this.doneShells.find((d) => d.taskId === v.taskId)?.status,
+                    )}"
+                ></span>
+                <span class="cv-agents-crumb-current cv-agents-shell-title" data-tip=${v.label}
+                    >${v.label}</span
+                >
+                ${
+                    running
+                        ? this._iconBtn(
+                              'stop',
+                              'Stop',
+                              () => this._stop(v.taskId),
+                              'cv-agents-stop',
+                          )
+                        : nothing
+                }
+                ${this._iconBtn('open', 'Open full output', () => openTaskOutput(v.taskId))}
+            </div>
+            ${
+                out?.failed && out.text === null
+                    ? html`<div class="cv-agents-empty">Output not available.</div>`
+                    : out?.text == null
+                      ? html`<div class="cv-agents-empty">Loading…</div>`
+                      : html`<pre
+                                class="cv-agents-shell-output"
+                                tabindex="0"
+                                aria-label="Command output"
+                            >
+${out.text}</pre>
+                            ${
+                                out.failed
+                                    ? html`<div class="cv-agents-empty">Output not available.</div>`
+                                    : out.truncated
+                                      ? html`<div class="cv-agents-shell-note">
+                                            Showing the end of ${formatBytes(out.totalBytes)} of
+                                            output.
+                                        </div>`
+                                      : nothing
+                            }`
+            }`;
     }
 
     private _renderDetail(stack: string[]) {
@@ -847,9 +1140,11 @@ export class CvAgentsView extends LitElement {
             ${
                 this.view.kind === 'detail'
                     ? this._renderDetail(this.view.stack)
-                    : this.view.kind === 'session'
-                      ? this._renderSession()
-                      : this._renderList()
+                    : this.view.kind === 'shell'
+                      ? this._renderShell(this.view)
+                      : this.view.kind === 'session'
+                        ? this._renderSession()
+                        : this._renderList()
             }
         </div>`;
     }

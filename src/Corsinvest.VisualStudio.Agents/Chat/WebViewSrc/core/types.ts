@@ -201,6 +201,7 @@ export type { AssistantTextNotification } from './generated/AssistantTextNotific
 /** Turn finished (`chat_exchange_ended`): cost/duration + context-window info.
  *  Generated from C# by TypeGen, re-exported here. */
 export type { ExchangeEndedNotification } from './generated/ExchangeEndedNotification';
+export type { SessionTokensDto } from './generated/SessionTokensDto';
 
 // Init payload from the host: generated from C# (Contracts.InitPayloadNotification and its
 // nested InitConfigDto/VsOptionsDto) by TypeGen. Same names as the C# side, so a DTO stays
@@ -270,6 +271,9 @@ export type { UsageInsightDto } from './generated/UsageInsightDto';
 export type { UsageAttributionDto } from './generated/UsageAttributionDto';
 export type { GetContextUsageRequest } from './generated/GetContextUsageRequest';
 export type { GetContextUsageResponse } from './generated/GetContextUsageResponse';
+export type { GetTaskOutputRequest } from './generated/GetTaskOutputRequest';
+export type { TaskOutputResponse } from './generated/TaskOutputResponse';
+export type { TaskOutputOpenNotification } from './generated/TaskOutputOpenNotification';
 export type { GetStatsRequest } from './generated/GetStatsRequest';
 export type { StatsResponse } from './generated/StatsResponse';
 export type { StatsScopeDto } from './generated/StatsScopeDto';

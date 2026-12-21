@@ -88,6 +88,9 @@ internal static class BridgeMessages
             public const string IdeFile = "open_ide_file";
             public const string IdeOutputWindow = "open_ide_output_window";
             public const string ToolOutput = "open_tool_output";
+            /// <summary>One-way: open a background task's whole output file, read-only. Keyed by
+            /// taskId; the host knows the file from the call that launched the task.</summary>
+            public const string TaskOutput = "open_task_output";
             public const string ExternalUrl = "open_external_url";
             public const string DiffDialog = "open_diff_dialog";
             /// <summary>Open an ExitPlanMode's plan in the editor. The host picks what: the plan file
@@ -143,6 +146,8 @@ internal static class BridgeMessages
             /// <summary>Detach one sub-agent from the turn, so the turn stops waiting on it. Keyed
             /// by toolUseId, which is what the CLI takes. One-way.</summary>
             public const string SubagentDetach = "subagent_detach";
+            /// <summary>The tail of a background task's output; answered by task_output.</summary>
+            public const string GetTaskOutput = "get_task_output";
             public const string GetCompactSummary = "get_compact_summary";
             /// <summary>One-way, no payload: someone is typing. Throttled WebView-side.</summary>
             public const string PromptDraftActivity = "prompt_draft_activity";
@@ -247,6 +252,8 @@ internal static class BridgeMessages
             /// <summary>Remote Control state + session URL for the top banner.</summary>
             public const string RemoteControl = "chat_remote_control";
             public const string Models = "chat_models";
+            /// <summary>Response to get_task_output.</summary>
+            public const string TaskOutput = "task_output";
             /// <summary>Response to get_subagent: full sub-agent transcript (all blocks).</summary>
             public const string SubagentLoaded = "subagent_loaded";
             /// <summary>Response to list_subagents: the session's past sub-agents.</summary>

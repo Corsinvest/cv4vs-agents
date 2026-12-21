@@ -21,6 +21,8 @@ import type {
     UsageDto,
     GetContextUsageRequest,
     GetContextUsageResponse,
+    GetTaskOutputRequest,
+    TaskOutputResponse,
     GetStatsRequest,
     StatsResponse,
     GetSuggestionsRequest,
@@ -100,6 +102,11 @@ export const GetUsageReq = new RequestType<GetUsageRequest, UsageDto>(
 export const GetContextUsageReq = new RequestType<GetContextUsageRequest, GetContextUsageResponse>(
     Msg.fromWebView.chat.getContextUsage,
     Msg.toWebView.chat.contextUsage,
+);
+
+export const GetTaskOutputReq = new RequestType<GetTaskOutputRequest, TaskOutputResponse>(
+    Msg.fromWebView.chat.getTaskOutput,
+    Msg.toWebView.chat.taskOutput,
 );
 
 export const GetStatsReq = new RequestType<GetStatsRequest, StatsResponse>(

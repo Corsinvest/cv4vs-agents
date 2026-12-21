@@ -154,6 +154,8 @@ public sealed class ResultEventArgs
     public double? TotalCostUsd { get; set; }
     public string StopReason { get; set; }
     public JObject Usage { get; set; }
+    /// <summary>modelUsage: per model, cumulative for this process so far.</summary>
+    public JObject ModelUsage { get; set; }
     /// <summary>Why the turn failed, when IsError: `result` on a success-subtype result,
     /// otherwise the joined `errors[]`. Empty when the turn succeeded.</summary>
     public string ErrorText { get; set; } = "";

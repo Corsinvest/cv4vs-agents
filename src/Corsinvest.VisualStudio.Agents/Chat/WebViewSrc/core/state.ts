@@ -10,6 +10,7 @@
 import { EMPTY_SIDE, type SideQuestionState } from './side-question';
 import type {
     ContextUsageDto,
+    SessionTokensDto,
     EffortLevelDto,
     IdeContextNotification,
     ModelInfoDto,
@@ -93,6 +94,10 @@ export interface AppState {
     // Token usage of the most recent main-thread assistant message (NOT
     // sub-agents), in the CLI wire format. `null` until the first one arrives.
     contextUsage: ContextUsageDto | null;
+
+    // What the session has consumed so far, from the last turn's result. `null` until a turn of
+    // this process has ended: a resumed session's history carries no such total.
+    sessionTokens: SessionTokensDto | null;
 
     // When the cache behind `contextUsage` was written (epoch ms): the carrying message's own
     // timestamp, not arrival time: a resumed session replays old messages, and stamping those on
@@ -221,6 +226,7 @@ const _impl = new StoreImpl<AppState>({
     loadingOlder: false,
     pastSubagents: [],
     contextUsage: null,
+    sessionTokens: null,
     cacheAnchorMs: null,
     cacheCompactedMs: null,
     models: [],

@@ -25,6 +25,13 @@ import {
     rowFigures,
     sessionName,
     shellTaskRows,
+    settleShells,
+    shellCounts,
+    sessionHead,
+    usedTokens,
+    usedTip,
+    shellDot,
+    shellEndStatus,
     statusLine,
     stripStatusVerb,
     topLevelToolId,
@@ -730,10 +737,13 @@ test('sessionName: the title, else a stand-in', () => {
 });
 
 test('statusLine: head, model and context, an unknown part left out', () => {
-    assert.equal(statusLine('Idle', 'Opus 4.8', '75k'), 'Idle · Opus 4.8 · 75k tokens in context');
-    assert.equal(statusLine('Working', 'Opus 4.8', null), 'Working · Opus 4.8');
-    assert.equal(statusLine('Main agent', null, '12k'), 'Main agent · 12k tokens in context');
-    assert.equal(statusLine('Working', null, null), 'Working');
+    assert.equal(
+        statusLine('Idle', 'Opus 4.8', '75k', null),
+        'Idle · Opus 4.8 · 75k tokens in context',
+    );
+    assert.equal(statusLine('Working', 'Opus 4.8', null, null), 'Working · Opus 4.8');
+    assert.equal(statusLine('Main agent', null, '12k', null), 'Main agent · 12k tokens in context');
+    assert.equal(statusLine('Working', null, null, null), 'Working');
 });
 
 test('stripStatusVerb: the leading "Running" goes, the rest is trimmed', () => {
@@ -1126,4 +1136,97 @@ test('shellTaskRows: no list, no rows', () => {
         shellTaskRows([], () => 'x'),
         [],
     );
+});
+
+const sh = (taskId: string, startedAt?: number) => ({ taskId, label: `cmd ${taskId}`, startedAt });
+
+test('settleShells: a shell that left the list is done, newest first, with its status', () => {
+    const done = settleShells(
+        [sh('a', 1), sh('b', 2)],
+        [sh('b', 2)],
+        [],
+        new Map([['a', 'failed']]),
+        100,
+    );
+    assert.deepEqual(done, [
+        { taskId: 'a', label: 'cmd a', startedAt: 1, endedAt: 100, status: 'failed' },
+    ]);
+    const more = settleShells([sh('b', 2)], [], done, new Map(), 200);
+    assert.deepEqual(
+        more.map((d) => [d.taskId, d.status]),
+        [
+            ['b', 'completed'],
+            ['a', 'failed'],
+        ],
+    );
+});
+
+test('settleShells: nothing left the list, the same done list', () => {
+    const done = [{ taskId: 'a', label: 'x', endedAt: 1, status: 'completed' }];
+    assert.equal(settleShells([sh('b')], [sh('b')], done, new Map(), 5), done);
+});
+
+test('settleShells: a shell already done is not added twice', () => {
+    const done = [{ taskId: 'a', label: 'x', endedAt: 1, status: 'completed' }];
+    assert.equal(settleShells([sh('a')], [], done, new Map(), 5).length, 1);
+});
+
+test('shellCounts: running and finished', () => {
+    assert.deepEqual(
+        shellCounts([sh('a')], [{ taskId: 'b', label: 'y', endedAt: 1, status: 'completed' }]),
+        {
+            running: 1,
+            finished: 1,
+        },
+    );
+});
+
+test('sessionHead: a turn is Working; with only background work left, Background', () => {
+    assert.equal(sessionHead(true, 0), 'Working');
+    assert.equal(sessionHead(true, 2), 'Working');
+    assert.equal(sessionHead(false, 1), 'Background');
+    assert.equal(sessionHead(false, 0), 'Idle');
+});
+
+test('statusLine: the consumed tokens come last, when known', () => {
+    assert.equal(
+        statusLine('Idle', 'Opus 5.5', '67k', '412k'),
+        'Idle · Opus 5.5 · 67k tokens in context · 412k used',
+    );
+    assert.equal(
+        statusLine('Idle', 'Opus 5.5', '67k', null),
+        'Idle · Opus 5.5 · 67k tokens in context',
+    );
+});
+
+test('usedTokens: input, output and cache writes; cache reads left out', () => {
+    assert.equal(
+        usedTokens({ input: 1306, output: 42, cacheWrite: 46553, cacheRead: 5000 }),
+        47901,
+    );
+    assert.equal(usedTokens(null), 0);
+});
+
+test('usedTip: every part, cache reads included', () => {
+    assert.equal(
+        usedTip({ input: 1306, output: 42, cacheWrite: 46553, cacheRead: 5000 }),
+        'Input 1306 · Output 42 · Cache write 46553 · Cache read 5000 (not counted)',
+    );
+});
+
+test('shellDot: running, else how it ended, failed and stopped kept apart from done', () => {
+    assert.equal(shellDot(true, undefined), 'running');
+    assert.equal(shellDot(false, 'failed'), 'failed');
+    assert.equal(shellDot(false, 'stopped'), 'stopped');
+    assert.equal(shellDot(false, 'completed'), 'done');
+    assert.equal(shellDot(false, undefined), 'done');
+});
+
+test('shellEndStatus: the CLI killed is our stopped; a status that ends nothing is undefined', () => {
+    assert.equal(shellEndStatus('killed'), 'stopped');
+    assert.equal(shellEndStatus('stopped'), 'stopped');
+    assert.equal(shellEndStatus('failed'), 'failed');
+    assert.equal(shellEndStatus('completed'), 'completed');
+    assert.equal(shellEndStatus('running'), undefined);
+    assert.equal(shellEndStatus(undefined), undefined);
 });

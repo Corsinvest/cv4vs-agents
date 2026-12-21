@@ -4,12 +4,14 @@
  */
 
 import { ContextUsageDto } from './ContextUsageDto';
+import { SessionTokensDto } from './SessionTokensDto';
 
 export interface ExchangeEndedNotification {
     costUsd: number;
     durationMs: number;
     isError: boolean;
     usage: ContextUsageDto | null;
+    sessionTokens: SessionTokensDto | null;
     errorText: string;
     errorKind: string;
 }

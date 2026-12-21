@@ -10,6 +10,7 @@ import {
     formatIdle,
     formatTokenCount,
     formatTokens,
+    formatBytes,
 } from '../ui/helpers/format.ts';
 
 const MINUTE = 60_000;
@@ -108,4 +109,11 @@ test('formatTokenCount: carries the unit, and the tilde only when estimated', ()
     assert.equal(formatTokenCount(84), '84 tok');
     assert.equal(formatTokenCount(84, true), '~84 tok');
     assert.equal(formatTokenCount(1500, true), '~2k tok');
+});
+
+test('formatBytes: bytes, then whole KB, then MB with one decimal', () => {
+    assert.equal(formatBytes(0), '0 B');
+    assert.equal(formatBytes(512), '512 B');
+    assert.equal(formatBytes(108_908), '106 KB');
+    assert.equal(formatBytes(1_258_291), '1.2 MB');
 });

@@ -93,6 +93,17 @@ export function formatDurationSec(sec: number): string {
     return formatDuration(sec * 1000);
 }
 
+/** A size in bytes: whole KB below a megabyte, one decimal above. */
+export function formatBytes(n: number): string {
+    if (n < 1024) {
+        return `${n} B`;
+    }
+    if (n < 1024 * 1024) {
+        return `${Math.round(n / 1024)} KB`;
+    }
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 /** Compact token formatter: 12 → "12", 1500 → "1.5k", 357000 → "357k", 1_200_000 → "1.2M". Bare,
  *  for the places that label the number themselves: a table with a "Tokens" column header, or a
  *  tooltip already naming what it counts. */

@@ -89,6 +89,8 @@ public interface IClaudeClient : IDisposable
     /// deletions): the one way to know a checkpoint exists. Null when the CLI refused.</summary>
     Task<JObject> RewindFilesAsync(string userMessageId, bool dryRun);
     Task StopTaskAsync(string taskId);
+    /// <summary>The raw get_task_output answer for a background task; null when the CLI refused.</summary>
+    Task<JObject> GetTaskOutputAsync(string taskId);
 
     /// <summary>Detach a running task from the turn, keyed by tool_use_id, unlike the stop above.
     /// One-way: nothing brings it back.</summary>

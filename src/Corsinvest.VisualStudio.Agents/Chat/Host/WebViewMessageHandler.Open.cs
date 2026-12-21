@@ -87,6 +87,38 @@ internal sealed partial class WebViewMessageHandler
                                                                      OpenReadOnlyTemp(TempFileName(toolName, which, filePath, toolUseId), content);
                                                                  }).FileAndForget(nameof(WebViewMessageHandler));
 
+    /// <summary>The whole output of a background shell, where its detail shows only the tail. Read
+    /// with FileShare.ReadWrite: the CLI still holds the file open while the command runs.</summary>
+    private void HandleTaskOutputOpen(JObject data, int? id) => ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+    {
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        var taskId = data.ToObject<Contracts.TaskOutputOpenNotification>().TaskId ?? "";
+        var path = string.IsNullOrEmpty(taskId) ? null : taskOutputPathOf(taskId);
+        // Said on screen, not only logged: the button is always there, and the path is unknown
+        // after a respawn or when the CLI did not name it.
+        if (path is null || !File.Exists(path))
+        {
+            NoticeOpenFailed(path ?? $"{taskId}.output", path is null ? "output file not known" : "not found");
+            return;
+        }
+        string content;
+        try
+        {
+            using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete),
+                                                System.Text.Encoding.UTF8);
+            content = await reader.ReadToEndAsync();
+        }
+        catch (Exception ex)
+        {
+            log.LogException($"[open-output] read {path}", ex);
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            NoticeOpenFailed(path, "could not be read");
+            return;
+        }
+        await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+        OpenReadOnlyTemp($"shell-{taskId}.output.txt", content);
+    }).FileAndForget(nameof(WebViewMessageHandler));
+
     /// <summary>Write <paramref name="content"/> to a temp file named <paramref name="name"/>, mark it
     /// read-only and open it in the editor.</summary>
     private void OpenReadOnlyTemp(string name, string content)
