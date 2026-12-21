@@ -25,11 +25,16 @@ and a second one stops the turn. Drag the panel's left edge to resize it; the wi
 When the pane is too narrow to fit both, the panel covers the conversation instead of sitting
 beside it.
 
-Under the panel's title, the count of the session's agents ("78 agents"), with a **Stop all**
+Under the panel's title, the count of the session's agents ("78 agents"), or of its tasks when it
+also ran shell commands in the background ("3 tasks", agents and commands together), with a **Stop all**
 button beside it while any agent or background task is running. The list below is a
 tree rooted at the chat's own session: its first row carries the session's name (the title the pane
 toolbar shows, or "This chat" before it has one), a dot that pulses while the main turn is working,
-and a line such as "Main agent · Opus 4.8 · 298k tokens in context". Its chevron folds everything
+and a line such as "Main agent · Opus 4.8 · 298k tokens in context · 1.2M used". The last part is
+what the session has consumed since its process started, every model included (its agents and the
+CLI's own side calls too): input, output and what was written to the prompt cache. What was read
+back from the cache is left out, since every turn reads the whole context again and it would swamp
+the figure; the tooltip shows all four. It appears once a turn has ended. Its chevron folds everything
 under it, and a guide line on the left joins it to its agents.
 
 Under the session the agents are split into three groups, each with a small grey title on the
@@ -72,10 +77,11 @@ long list stays readable:
 | `>` | opens the agent's details |
 
 A click anywhere else on a row opens its details too; from the keyboard, Tab reaches the buttons.
-The session row's `>` opens the session's own page: whether it is idle or working, the model, how
-many tokens the conversation holds in context, and how many of its agents are working and
-finished. While agents or background tasks run, **Stop all** in that page's header stops every
-one of them.
+The session row's `>` opens the session's own page: whether it is idle, working, or done with its
+turn while work still runs in the background ("Background"), the model, how many tokens the
+conversation holds in context and how many it has used, how many of its agents are working and
+finished, and how many of its background shell commands are running and finished. While agents or
+background tasks run, **Stop all** in that page's header stops every one of them.
 
 The current tool matters more than it looks: with several near-identical agents ("Run build
 simulation loop", "Run scan simulation loop") it is often the only thing that tells them apart.
@@ -87,13 +93,25 @@ have actually finished, not when the main reply ends.
 
 Shell commands Claude runs in the background (a Bash call started in the background, or one moved
 there while it ran) are not agents, and they get a section of their own at the bottom of the list,
-under a line across the panel: **N background tasks**. It shows only while at least one runs, and a
-command leaves it as soon as it ends. Background agents stay in their Background group, not here.
+under a line across the panel: **N background tasks** while at least one runs. Background agents
+stay in their Background group, not here.
 
 Each row has a pulsing dot, the command on one line (its description when the command is not in
 the conversation), how long it has been running, and "shell" under it. A **Stop** button, shown
-when the pointer is over the row, ends that command; **Stop all** ends them with the agents. These
-rows have no details yet.
+when the pointer is over the row, ends that command; **Stop all** ends them with the agents.
+
+A command that ends moves to **Done · N** under them, closed until you open it: its dot says how it
+ended (green, or red if it failed or was stopped), with how long it ran and "shell · completed",
+"failed" or "stopped". The group lasts as long as the session's process: a new session, or a
+restart of the CLI, empties it.
+
+The `>` on a row, or a click on it, opens the command's output: the last 8 KB the CLI keeps of it,
+in a fixed-width font, followed as it grows while the command runs (scroll up to stop following,
+back to the bottom to follow again). When the output is longer, a line under it says how much there
+is ("Showing the end of 106 KB of output."), and **Open full output** in the header opens the whole
+file in the editor, read-only. A command that ended shows its output up to the line the CLI adds at
+the end, `[exited with code N]`. The output is asked of the CLI about once a second, and only while
+it is on screen.
 
 ### An agent's details
 
