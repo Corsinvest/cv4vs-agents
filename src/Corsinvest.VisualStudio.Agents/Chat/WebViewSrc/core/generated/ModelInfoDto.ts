@@ -14,4 +14,5 @@ export interface ModelInfoDto {
     supportsAdaptiveThinking: boolean;
     supportsAutoMode: boolean;
     disabled: boolean;
+    overflow: boolean;
 }

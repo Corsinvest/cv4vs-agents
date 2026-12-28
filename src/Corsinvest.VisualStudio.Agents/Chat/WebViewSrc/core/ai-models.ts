@@ -8,7 +8,7 @@
 // model table. How a token count is WRITTEN is display, not arithmetic: that lives in
 // ui/helpers/format.
 
-import type { ContextUsageDto, GetContextUsageResponse } from './types';
+import type { ContextUsageDto, GetContextUsageResponse, ModelInfoDto } from './types';
 import { state as appState } from './state';
 
 /** Resolve a served model id to a catalogue `value`. The CLI reports the served id
@@ -40,6 +40,17 @@ export function resolveModelValue(value: string | null | undefined): string {
         models.find((m) => m.value !== 'default' && rm(m) === bare) ??
         models.find((m) => rm(m) === bare);
     return hit?.value ?? (models.some((m) => m.value === 'default') ? 'default' : value);
+}
+
+/** The rows the picker folds behind "More models": those the CLI marks `overflow` (older or
+ *  secondary models), except the ones in `kept` (the current model), which stay in view. Folds
+ *  only when both halves keep at least two selectable rows: a fold that hides one model, or leaves
+ *  one in view, costs a click and saves nothing. The same rule as the VS Code extension. */
+export function foldedModels(rows: ModelInfoDto[], kept: string[]): Set<string> {
+    const folded = rows.filter((m) => m.overflow && !kept.includes(m.value));
+    const shown = rows.filter((m) => !folded.includes(m));
+    const enough = (list: ModelInfoDto[]): boolean => list.filter((m) => !m.disabled).length >= 2;
+    return new Set(enough(folded) && enough(shown) ? folded.map((m) => m.value) : []);
 }
 
 /** Trigger-button label for the current model id. Prefers the CLI's displayName;

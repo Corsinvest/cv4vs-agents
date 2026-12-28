@@ -6,9 +6,12 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import Checkmark16Regular from '@fluentui/svg-icons/icons/checkmark_16_regular.svg';
+import ChevronDown16Regular from '@fluentui/svg-icons/icons/chevron_down_16_regular.svg';
+import ChevronUp16Regular from '@fluentui/svg-icons/icons/chevron_up_16_regular.svg';
+import LockClosed16Regular from '@fluentui/svg-icons/icons/lock_closed_16_regular.svg';
 import { state as appState } from '../../core/state';
 import { StateSubscriptions } from '../../core/state-subscriptions';
-import { resolveModelValue } from '../../core/ai-models';
+import { foldedModels, resolveModelValue } from '../../core/ai-models';
 import type { ChatCommand, CommandHost } from '../../core/commands/base';
 import {
     EffortCommand,
@@ -20,6 +23,11 @@ import type { ModelInfoDto } from '../../core/types';
 import './cv-popover-list';
 
 type ToggleCommand = UltracodeCommand | ThinkingCommand | FastModeCommand;
+
+/** The row that folds and unfolds the older models: a row of the list rather than a button, so
+ *  the arrows and Enter reach it like any model. */
+const MORE_ROW = { more: true } as const;
+type Row = ModelInfoDto | typeof MORE_ROW;
 import './cv-segmented-slider';
 import type { SliderStop } from './cv-segmented-slider';
 import type { CvPopoverList } from './cv-popover-list';
@@ -27,8 +35,8 @@ import type { CvPopoverList } from './cv-popover-list';
 /**
  * Model picker shown ABOVE the textarea (like the `/` command menu), opened from the menu's
  * "Switch model…" row. A thin wrapper over cv-popover-list: supplies the models + a renderRow (name +
- * description + a check on the active one), marks disabled models non-navigable, and re-emits
- * `select-model`. Parent-controlled (cv-prompt): forwards keys via moveSelection()/pickActive().
+ * description + a check on the active one, a lock on an unavailable one), marks disabled models
+ * non-navigable, folds the older models behind a "More models" row, and re-emits `select-model`. Parent-controlled (cv-prompt): forwards keys via moveSelection()/pickActive().
  */
 @customElement('cv-model-list')
 export class CvModelList extends LitElement {
@@ -50,6 +58,10 @@ export class CvModelList extends LitElement {
     // CLI's recommendation when that changes, a named entry stays put.
     @state() private _models = appState.models;
     @state() private _current = appState.currentModel;
+    // Decided when the list opens (and when the catalogue arrives), not on every render: a fold
+    // that followed the current model would move rows under the pointer when it changes.
+    @state() private _folded = new Set<string>();
+    @state() private _unfolded = false;
 
     private readonly _subs = new StateSubscriptions(this);
 
@@ -64,6 +76,7 @@ export class CvModelList extends LitElement {
         super();
         this._subs.on('models', (v) => {
             this._models = v;
+            this._refold();
         });
         this._subs.on('currentModel', (v) => {
             this._current = v;
@@ -74,17 +87,45 @@ export class CvModelList extends LitElement {
         if (changed.has('open') && this.open) {
             this._current = appState.currentModel;
             this._models = appState.models;
+            this._refold();
         }
     }
 
     override updated(changed: Map<string, unknown>): void {
         if (changed.has('open') && this.open) {
             const active = resolveModelValue(this._current);
-            const idx = this._models
-                .filter((m) => !m.disabled)
-                .findIndex((m) => m.value === active);
+            const idx = this._navRows().findIndex((r) => 'value' in r && r.value === active);
             this._list?.setActive(idx >= 0 ? idx : 0);
         }
+    }
+
+    private _refold(): void {
+        this._folded = foldedModels(this._models, [resolveModelValue(this._current)]);
+        this._unfolded = false;
+    }
+
+    /** What the list shows: the models in view, then "More models", then, once unfolded, the
+     *  folded ones below it. */
+    private _rows(): Row[] {
+        if (this._folded.size === 0) {
+            return this._models;
+        }
+        const shown = this._models.filter((m) => !this._folded.has(m.value));
+        const folded = this._models.filter((m) => this._folded.has(m.value));
+        return [...shown, MORE_ROW, ...(this._unfolded ? folded : [])];
+    }
+
+    private _navRows(): Row[] {
+        return this._rows().filter((r) => !('value' in r) || !r.disabled);
+    }
+
+    private async _toggleMore(): Promise<void> {
+        this._unfolded = !this._unfolded;
+        // The list puts its cursor back on the first row when its rows change: keep it on the
+        // row that was picked, so Enter folds again and the arrow goes on into the models.
+        await this.updateComplete;
+        await this._list?.updateComplete;
+        this._list?.setActive(this._navRows().indexOf(MORE_ROW));
     }
 
     // Parent (cv-prompt) drives navigation through these.
@@ -98,7 +139,11 @@ export class CvModelList extends LitElement {
         this._list?.pickActive();
     }
 
-    private _pick(m: ModelInfoDto): void {
+    private _pick(m: Row): void {
+        if (!('value' in m)) {
+            void this._toggleMore();
+            return;
+        }
         if (m.disabled) {
             return;
         }
@@ -168,6 +213,35 @@ export class CvModelList extends LitElement {
             : undefined;
     }
 
+    private _renderModel(m: ModelInfoDto, active: string) {
+        const mark =
+            !m.disabled && m.value === active
+                ? Checkmark16Regular
+                : m.disabled
+                  ? LockClosed16Regular
+                  : undefined;
+        return html`
+            <span class="row-text">
+                <span class="row-label">${m.displayName}</span>
+                <span class="row-desc">${m.description}</span>
+            </span>
+            ${mark ? html`<span class="row-check">${unsafeHTML(mark)}</span>` : nothing}
+        `;
+    }
+
+    private _renderMore() {
+        return html`
+            <span
+                class="row-label"
+                aria-label=${`More models, ${this._unfolded ? 'expanded' : 'collapsed'}`}
+                >More models</span
+            >
+            <span class="row-check"
+                >${unsafeHTML(this._unfolded ? ChevronUp16Regular : ChevronDown16Regular)}</span
+            >
+        `;
+    }
+
     override render() {
         if (!this.open) {
             return html``;
@@ -175,23 +249,14 @@ export class CvModelList extends LitElement {
         const active = resolveModelValue(this._current);
         return html`
             <cv-popover-list
-                .items=${this._models}
-                .isNavigable=${(m: ModelInfoDto) => !m.disabled}
+                .items=${this._rows()}
+                .isNavigable=${(r: Row) => !('value' in r) || !r.disabled}
                 .header=${html`<span>Select a model</span>`}
                 .footer=${this._renderFooter()}
                 emptyText="No models"
-                .renderRow=${(m: ModelInfoDto) => html`
-                    <span class="row-text">
-                        <span class="row-label">${m.displayName}</span>
-                        <span class="row-desc">${m.description}</span>
-                    </span>
-                    ${
-                        !m.disabled && m.value === active
-                            ? html`<span class="row-check">${unsafeHTML(Checkmark16Regular)}</span>`
-                            : nothing
-                    }
-                `}
-                @select=${(e: CustomEvent<{ item: ModelInfoDto }>) => this._pick(e.detail.item)}
+                .renderRow=${(r: Row) =>
+                    'value' in r ? this._renderModel(r, active) : this._renderMore()}
+                @select=${(e: CustomEvent<{ item: Row }>) => this._pick(e.detail.item)}
             ></cv-popover-list>
         `;
     }

@@ -109,7 +109,9 @@ The file open in the editor is attached by itself, as a chip: see
 The model button names the model and its effort level, and shows a small icon for each switch that
 is on: a rocket for **Ultracode**, a light bulb for **Thinking**, a rabbit for **Fast mode**. Its
 tooltip names them. Click it for the list (**Select a model**); models your account cannot use are
-listed greyed out. **Default** follows Claude Code's own recommendation. Under the list:
+listed greyed out, with a lock. Older models wait behind **More models** at the foot of the list,
+when Claude Code marks them as such; the model in use always stays in view. **Default** follows
+Claude Code's own recommendation. Under the list:
 
 - the **Effort** slider, with the levels the current model offers (Low, Medium, High, Extra high,
   Max);

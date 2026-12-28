@@ -24,6 +24,7 @@ function model(value: string, levels: string[]): ModelInfoDto {
         supportsAdaptiveThinking: false,
         supportsAutoMode: false,
         disabled: false,
+        overflow: false,
     };
 }
 
