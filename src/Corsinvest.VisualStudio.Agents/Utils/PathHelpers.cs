@@ -39,6 +39,37 @@ internal static class PathHelpers
         return rel.Replace('\\', '/');
     }
 
+    /// <summary>True when opening <paramref name="path"/> would contact a machine other than the one
+    /// <paramref name="workingDirectory"/> is on. Windows signs in to a server as soon as a path on it
+    /// is looked at, so a link whose text came from elsewhere must be checked before File.Exists.
+    /// </summary>
+    public static bool IsOnForeignServer(string path, string workingDirectory)
+        => ServerOf(path) is string server
+           && !server.Equals(ServerOf(workingDirectory), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The server a UNC path names, or null for a local one (WSL included). A device path
+    /// that is neither a drive nor a UNC one answers "?", which is no server's name.</summary>
+    private static string ServerOf(string path)
+    {
+        if (string.IsNullOrEmpty(path)) { return null; }
+        var p = path.Trim().Replace('/', '\\');
+        if (p.StartsWith(@"\\?\", StringComparison.Ordinal)
+            || p.StartsWith(@"\\.\", StringComparison.Ordinal)
+            || p.StartsWith(@"\??\", StringComparison.Ordinal))
+        {
+            var rest = p[4..];
+            if (rest.Length >= 2 && char.IsLetter(rest[0]) && rest[1] == ':') { return null; }
+            if (!rest.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase)) { return "?"; }
+            p = @"\\" + rest[4..];
+        }
+        if (!p.StartsWith(@"\\", StringComparison.Ordinal)) { return null; }
+        var server = p.TrimStart('\\').Split('\\')[0];
+        return server.Equals("wsl$", StringComparison.OrdinalIgnoreCase)
+               || server.Equals("wsl.localhost", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : server;
+    }
+
     /// <summary>Lowercase a Windows drive letter (<c>C:\…</c> → <c>c:\…</c>),
     /// leaving everything else untouched. The Claude CLI compares its
     /// <c>process.cwd()</c> (lowercase drive on Windows) against the lock
