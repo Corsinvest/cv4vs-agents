@@ -1012,6 +1012,7 @@ internal sealed partial class ClaudeClient : IClaudeClient
                 SupportsAdaptiveThinking = m.ValBool("supportsAdaptiveThinking") ?? false,
                 SupportsFastMode = m.ValBool("supportsFastMode") ?? false,
                 SupportsAutoMode = m.ValBool("supportsAutoMode") ?? false,
+                Overflow = m.ValBool("overflow") ?? false,
             })];
 
     public Task McpReconnectAsync(string serverName)

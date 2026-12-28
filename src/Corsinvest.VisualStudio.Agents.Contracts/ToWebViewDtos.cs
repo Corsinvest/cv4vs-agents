@@ -69,6 +69,8 @@ public class ModelInfoDto
     public bool SupportsAutoMode { get; set; }
     /// <summary>True for unavailable models (e.g. Fable): shown greyed, not selectable.</summary>
     public bool Disabled { get; set; }
+    /// <summary>An older or secondary model: the picker folds it behind "More models".</summary>
+    public bool Overflow { get; set; }
 }
 
 /// <summary>A CLI/skill slash command with its metadata (chat_slash_commands).</summary>

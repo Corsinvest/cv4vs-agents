@@ -276,6 +276,7 @@ public partial class ChatPaneControl
                 SupportsFastMode = m.SupportsFastMode,
                 SupportsAdaptiveThinking = m.SupportsAdaptiveThinking,
                 SupportsAutoMode = m.SupportsAutoMode,
+                Overflow = m.Overflow,
                 Disabled = disabled,
             });
 

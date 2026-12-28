@@ -103,4 +103,8 @@ public sealed class ModelInfo
     public bool SupportsAdaptiveThinking { get; set; }
     public bool SupportsFastMode { get; set; }
     public bool SupportsAutoMode { get; set; }
+
+    /// <summary>The served list files this row among the older or secondary models, which a picker
+    /// folds behind "More models". The CLI sends it only on a list that comes from the server.</summary>
+    public bool Overflow { get; set; }
 }
