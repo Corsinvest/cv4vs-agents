@@ -233,3 +233,74 @@ test('the hint never goes past the real start of the ref', () => {
 test('no hint when there are no extensions', () => {
     assert.equal(firstRefHint('no file in here at all'), undefined);
 });
+
+// file:// URLs: the scheme belongs to the match, never to the path.
+
+test('file:// URL: the whole token is the ref, the path has no scheme', () => {
+    const cases: [string, string][] = [
+        ['file:///C:/a/b.html', 'C:/a/b.html'],
+        ['file://C:\\a\\b.html', 'C:\\a\\b.html'],
+        ['FILE:///C:/a/b.html', 'C:/a/b.html'],
+        ['file:///home/me/b.html', '/home/me/b.html'],
+        ['file:///C:/my%20docs/b.html', 'C:/my docs/b.html'],
+        ['file:///%LOCALAPPDATA%/b.html', '%LOCALAPPDATA%/b.html'],
+    ];
+    for (const [url, path] of cases) {
+        const r = parseFileRef(url, 'known-ext');
+        assert.equal(r?.path, path, url);
+        assert.equal(r?.match, url);
+    }
+});
+
+test('file:// URL: the line suffix survives', () => {
+    const r = parseFileRef('file:///C:/a/b.cs:12-20', 'known-ext');
+    assert.equal(r?.path, 'C:/a/b.cs');
+    assert.equal(r?.suffix, ':12-20');
+    assert.deepEqual(r?.ends, [20]);
+});
+
+test('file:// URL: the hint points at the scheme, not at the drive', () => {
+    assert.equal(firstRefHint('see file:///C:/a/b.html'), 4);
+    assert.equal(firstRefHint('see file:///home/b.html'), 4);
+});
+
+test('a word before the path that only looks like the scheme is left out', () => {
+    assert.equal(first('file:src/a.cs:3')?.path, 'src/a.cs');
+    assert.equal(first('file:src/a.cs:3')?.match, 'src/a.cs:3');
+    assert.equal(first('profile:///C:/a/b.html')?.match, 'C:/a/b.html');
+});
+
+test('file://server is not taken for a file URL', () => {
+    assert.equal(parseFileRef('file://server/share/b.html', 'known-ext'), null);
+});
+
+// Drive paths holding a space or a parenthesis, as a whole token.
+
+test('a drive path with spaces or parentheses is one ref', () => {
+    const cases: [string, string, number[]][] = [
+        ['C:/my docs/a.html', 'C:/my docs/a.html', []],
+        ['C:\\Program Files (x86)\\a b\\x.cs:12-20', 'C:\\Program Files (x86)\\a b\\x.cs', [12]],
+        ['C:/C# Projects/a.cs#L3', 'C:/C# Projects/a.cs', [3]],
+        ['C:/a(1)/b.cs(7)', 'C:/a(1)/b.cs', [7]],
+        ['file:///C:/my docs/a.html', 'C:/my docs/a.html', []],
+    ];
+    for (const [token, path, lines] of cases) {
+        const r = parseFileRef(token, 'known-ext');
+        assert.equal(r?.path, path, token);
+        assert.deepEqual(r?.lines, lines, token);
+    }
+});
+
+test('a command or a list of files is not one path with spaces', () => {
+    for (const token of [
+        'C:/node/node.exe build.js',
+        'C:/a/b.cs C:/a/c.cs',
+        'C:/a/b.cs,c.cs',
+        'C:/bin/tool -f src/a.cs',
+        'C:/my docs/a.cs and more',
+        'my docs/a.html',
+        'cat C:/my docs/a.html',
+    ]) {
+        assert.equal(parseFileRef(token, 'known-ext'), null, token);
+    }
+});

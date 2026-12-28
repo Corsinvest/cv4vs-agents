@@ -400,8 +400,10 @@ internal sealed partial class WebViewMessageHandler
             }
         }
     }
-    private string ResolveFilePath(string filePath)
+    /// <summary>The file a chat link names, or null with the reason in <paramref name="failure"/>.</summary>
+    private string ResolveFilePath(string filePath, out string failure)
     {
+        failure = "not found";
         if (string.IsNullOrEmpty(filePath)) { return null; }
         // Strip a file:// prefix (a chat file link may carry one) before path logic.
         var stripped = filePath;
@@ -409,6 +411,12 @@ internal sealed partial class WebViewMessageHandler
         else if (stripped.StartsWith("file://", System.StringComparison.OrdinalIgnoreCase)) { stripped = stripped.Substring(7); }
         // The model shortens a temp path to %LOCALAPPDATA%\…; an undefined name is left as written.
         var normalized = System.Environment.ExpandEnvironmentVariables(stripped).Replace('/', Path.DirectorySeparatorChar);
+        // Before anything touches the disk, and after the expansion: a variable can hold a UNC path.
+        if (PathHelpers.IsOnForeignServer(normalized, entry.WorkingDirectory))
+        {
+            failure = "not opened, it is on another server";
+            return null;
+        }
         if (Path.IsPathRooted(normalized) && File.Exists(normalized)) { return normalized; }
         var combined = Path.Combine(entry.WorkingDirectory ?? "", normalized);
         if (File.Exists(combined)) { return combined; }

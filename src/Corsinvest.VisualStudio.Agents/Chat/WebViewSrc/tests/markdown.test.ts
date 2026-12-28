@@ -288,3 +288,42 @@ test('any other link is left as it was', () => {
     assert.doesNotMatch(html, /cv-forge-link/);
     assert.match(html, /href="https:\/\/example.com\/a\/b\/issues\/12"/);
 });
+
+test('a file:// URL is one link in prose, in backticks and as an href, with no scheme in it', () => {
+    const url = 'file:///C:/a/b.html';
+    for (const src of [`see ${url} now`, `see \`${url}\` now`, `[B](${url})`, `<${url}>`]) {
+        const html = md(src);
+        assert.equal(links(html), 1, src);
+        assert.match(html, /data-file="C:\/a\/b\.html"/, src);
+    }
+    assert.doesNotMatch(md(`see ${url} now`), /file:/);
+});
+
+test('a line list after a drive path labels the lines, not the drive', () => {
+    const html = md('see C:/a/b.cs:12,40 now');
+    assert.match(html, />C:\/a\/b\.cs:12<\/a>,<a[^>]*>40</);
+});
+
+test('a drive path with spaces links in backticks and as an href', () => {
+    for (const src of [
+        'see `C:/my docs/a.cs:12` now',
+        'see [x](C:/my docs/a.cs:12) now',
+        'see [x](<C:/my docs/a.cs:12>) now',
+        'see [x](C:/my%20docs/a.cs:12) now',
+        'see [x](file:///C:/my docs/a.cs:12) now',
+    ]) {
+        const html = md(src);
+        assert.equal(links(html), 1, src);
+        assert.match(html, /data-file="C:\/my docs\/a\.cs" data-line="12"/, src);
+        assert.match(html, /^<p>see .* now<\/p>/, src);
+    }
+});
+
+test('a target with a space that is no drive path stays text', () => {
+    assert.equal(links(md('[x](my docs/a) and [y](some words)')), 0);
+});
+
+test('the label and the path of a link with spaces are escaped', () => {
+    const html = md('[<b>](C:/my docs/a&b.cs)');
+    assert.match(html, /data-file="C:\/my docs\/a&amp;b\.cs".*>&lt;b&gt;</);
+});

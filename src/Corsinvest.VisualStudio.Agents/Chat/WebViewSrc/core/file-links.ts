@@ -321,14 +321,15 @@ export function setExtraLinkableExtensions(extra: readonly string[] | null | und
 }
 
 /** One found reference: the exact matched substring (so the caller can wrap it in place), the parsed
- *  path, and the 1-based line(s): usually one, but a "file.cs:124,185,202" list yields several
- *  (each becomes its own link at the same path). Empty `lines` = no line (open at top).
+ *  path (without a file:// scheme), the line suffix as written (":35-48", "#L128" or ''), and the
+ *  1-based line(s): usually one, but a "file.cs:124,185,202" list yields several (each becomes its own link at the same path). Empty `lines` = no line (open at top).
  *  `ends` is parallel to `lines`: the last line of a range ("100-120" → lines[0]=100, ends[0]=120),
  *  or the same value when the element is a single line. The host selects lines..ends on open.
  *  start/end are indices into the source text. */
 export interface FileRef {
     match: string;
     path: string;
+    suffix: string;
     lines: number[];
     ends: number[];
     start: number;
@@ -357,13 +358,60 @@ const FWD = new RegExp(
 );
 
 // A windows drive letter, which BACK cuts off because of its ':', re-attached when it sits right
-// before the path ("k:\src\README.md:5").
-const DRIVE = /[A-Za-z]:$/;
+// before the path ("k:\src\README.md:5"). One letter only: the "e:" of "file:" is not a drive.
+const DRIVE = /(?<![A-Za-z])[A-Za-z]:$/;
+
+// A "file:" with up to three slashes, ending where the path begins. The slashes are optional only
+// because BACK already took them when no drive letter follows ("file:///home/x.html").
+const SCHEME = /(?<![A-Za-z0-9+.-])file:(?:\/\/\/?)?$/i;
+
+/** Where the file:// URL around a path at `start` begins, or `start` itself when there is none. */
+function schemeStart(text: string, start: number): number {
+    const from = Math.max(0, start - 9);
+    const m = SCHEME.exec(text.slice(from, start));
+    const at = m ? from + m.index : start;
+    // Not "file://server/x": that names a file on another machine, and stays as written.
+    return /^file:\/\/(?:[\\/%]|[A-Za-z]:)/i.test(text.slice(at, at + 9)) ? at : start;
+}
+
+/** The path a file:// URL names. Without the scheme it takes the same route as any other path: the
+ *  shell would run a script handed to it as a URL, and VS could not open one at a line. */
+function pathFromUrl(url: string): string {
+    return decodePath(url.slice('file://'.length).replace(/^\/(?=[A-Za-z]:|%\w+%)/, ''));
+}
+
+/** Undo the %20 of a path written as a URL. */
+export function decodePath(path: string): string {
+    try {
+        return decodeURIComponent(path);
+    } catch {
+        return path; // a bare '%' (%LOCALAPPDATA%), not an escape
+    }
+}
 
 /** How strict the path check is. Prose is scanned blind, so it needs the extension allow-list to keep
  *  "localhost.net:4040" / "19.99:2" from rendering as dead links; a markdown href was written as a link
  *  by the model on purpose, so any plausible path shape is enough. */
 export type RefStrictness = 'known-ext' | 'plausible-path';
+
+/** The lines a FWD match names. r1 may be a comma list whose elements are ranges ("100-120,130");
+ *  r2/r3 are single, r4 may be a "35-L48" range. Each element yields a start line (where the link
+ *  opens) and an end line (the host selects down to it): equal when the element is a single line. */
+function parseLines(fm: RegExpMatchArray | null): { lines: number[]; ends: number[] } {
+    const g = fm?.groups;
+    const raw = g?.r1 ?? g?.r2 ?? g?.r3 ?? g?.r4 ?? '';
+    const lines: number[] = [];
+    const ends: number[] = [];
+    for (const part of raw.split(',')) {
+        const [a, b] = part.split(/[-–\u2014]/).map((n) => Number(n.replace(/^L/i, '')));
+        if (!(a > 0) || lines.includes(a)) {
+            continue; // drop junk and duplicates, keeping the first occurrence
+        }
+        lines.push(a);
+        ends.push(b > a ? b : a);
+    }
+    return { lines, ends };
+}
 
 /** Scan `text` for file references, growing outwards from each ".ext" anchor. Returns them in order,
  *  non-overlapping. The caller wraps each [start,end) in a link. */
@@ -399,32 +447,24 @@ export function findFileRefs(text: string, strictness: RefStrictness = 'known-ex
             head = text.slice(start, dot);
         }
         const fm = text.slice(afterExt).match(FWD);
-        const raw = fm
-            ? (fm.groups?.r1 ?? fm.groups?.r2 ?? fm.groups?.r3 ?? fm.groups?.r4 ?? '')
-            : '';
-        // r1 may be a comma list whose elements are ranges ("100-120,130"); r2/r3 are single, r4 may
-        // be a "35-L48" range. Each element yields a start line (where the link opens) and an end
-        // line (the host selects down to it): equal when the element is a single line.
-        const lines: number[] = [];
-        const ends: number[] = [];
-        for (const part of raw.split(',')) {
-            const [a, b] = part.split(/[-–\u2014]/).map((n) => Number(n.replace(/^L/i, '')));
-            if (!(a > 0) || lines.includes(a)) {
-                continue; // drop junk and duplicates, keeping the first occurrence
-            }
-            lines.push(a);
-            ends.push(b > a ? b : a);
-        }
+        const { lines, ends } = parseLines(fm);
         // A path with no line is still linkable (open at top). In prose, require SOME structure (
         // either a separator or the suffix) since a bare "README.md" mid-sentence is too noisy.
         // An href is explicit, so "[label](notes.md)" links fine.
         if (strictness === 'known-ext' && lines.length === 0 && !/[\\/]/.test(head)) {
             continue;
         }
-        const end = afterExt + (fm ? fm[0].length : 0);
+        const suffix = fm ? fm[0] : '';
+        const end = afterExt + suffix.length;
+        const pathStart = start;
+        start = schemeStart(text, start);
         refs.push({
             match: text.slice(start, end),
-            path: text.slice(start, afterExt),
+            path:
+                start < pathStart
+                    ? pathFromUrl(text.slice(start, afterExt))
+                    : text.slice(start, afterExt),
+            suffix,
             lines,
             ends,
             start,
@@ -435,10 +475,42 @@ export function findFileRefs(text: string, strictness: RefStrictness = 'known-ex
     return refs;
 }
 
-/** Parse a standalone token (a markdown href) as a single file reference, or null. */
+// A whole token that is a drive path holding what BACK stops at: spaces, parentheses, commas
+// ("C:/Program Files (x86)/a b/x.html"). Only with a drive, and only as a whole token: in prose
+// nothing says where such a path begins or ends.
+const LOOSE_PATH = /^(?:file:\/\/\/?)?[A-Za-z]:[\\/][^|<>"`*?:\r\n]*\.([A-Za-z0-9]{1,10})/i;
+// An extension or an option before the end means a command or a list of files, not one path.
+const NOT_ONE_PATH = /\.[A-Za-z][A-Za-z0-9]{0,9}[\s,;]|\s--?\w/;
+
+function parseLoosePath(token: string, strictness: RefStrictness): FileRef | null {
+    const m = LOOSE_PATH.exec(token);
+    if (!m || NOT_ONE_PATH.test(m[0])) {
+        return null;
+    }
+    const ext = m[1].toLowerCase();
+    if (strictness === 'known-ext' ? !LINKABLE_EXT.has(ext) : !/[a-z]/.test(ext)) {
+        return null;
+    }
+    const suffix = token.slice(m[0].length);
+    const fm = suffix.match(FWD);
+    if (suffix !== (fm?.[0] ?? '')) {
+        return null;
+    }
+    return {
+        match: token,
+        path: /^file:/i.test(token) ? pathFromUrl(m[0]) : m[0],
+        suffix,
+        ...parseLines(fm),
+        start: 0,
+        end: token.length,
+    };
+}
+
+/** Parse a standalone token (a markdown href, an inline code span) as a single file reference, or
+ *  null. */
 export function parseFileRef(token: string, strictness: RefStrictness): FileRef | null {
     const [ref] = findFileRefs(token, strictness);
-    return ref && ref.start === 0 && ref.match === token ? ref : null;
+    return ref && ref.start === 0 && ref.match === token ? ref : parseLoosePath(token, strictness);
 }
 
 /** Cheap lower bound for where the first ref could start, for marked's `start()`, which wants a
@@ -456,5 +528,6 @@ export function firstRefHint(text: string): number | undefined {
     const start = m.index - (text.slice(0, m.index).match(BACK)?.[0].length ?? 0);
     // BACK stops at the ':' of a windows drive, so the real ref can begin 2 chars earlier. The hint
     // must never sit past the real start or marked would cut the drive off.
-    return DRIVE.test(text.slice(0, start)) ? start - 2 : start;
+    // The same goes for a file:// scheme in front of it.
+    return schemeStart(text, DRIVE.test(text.slice(0, start)) ? start - 2 : start);
 }

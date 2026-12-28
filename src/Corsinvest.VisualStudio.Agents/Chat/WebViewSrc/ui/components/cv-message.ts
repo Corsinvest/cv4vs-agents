@@ -329,9 +329,8 @@ export class CvMessage extends LitElement {
     };
 
     // Delegated click on the rendered markdown: a "path:line" file link (added by the fileLink
-    // marked extension). Route by kind: a standalone document (an .html/.htm report, or anything the
-    // model wrote with a file:// scheme) opens in the default browser via the shell: you want it
-    // rendered, not its source. Everything else (code/text) opens in VS at the line; the host
+    // marked extension). Route by kind: a standalone document (an .html/.htm report) opens in
+    // the default browser via the shell: you want it rendered, not its source. Everything else (code/text) opens in VS at the line; the host
     // resolves the path (absolute/relative to the workdir, else searched by name in the workspace).
     private _onMdClick = (e: Event): void => {
         const a = (e.target as HTMLElement | null)?.closest('a.cv-file-link') as HTMLElement | null;
@@ -348,7 +347,7 @@ export class CvMessage extends LitElement {
         if (!filePath) {
             return;
         }
-        const isDocument = /^file:\/\//i.test(filePath) || /\.html?($|[?#])/i.test(filePath);
+        const isDocument = /\.html?($|[?#])/i.test(filePath);
         if (isDocument) {
             // The path goes as written: only the host can resolve it (working directory,
             // %VAR%), and a file:// URL built here would turn the '%' into a broken escape.

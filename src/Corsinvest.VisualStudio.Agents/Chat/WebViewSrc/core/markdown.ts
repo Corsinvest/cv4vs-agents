@@ -9,7 +9,7 @@ import { Marked, marked, type Renderer, type Tokens } from 'marked';
 import DOMPurify from 'dompurify';
 import { resolveLang, highlightCode, clearHighlightCache } from './lang';
 import { escapeHtml } from './html';
-import { findFileRefs, firstRefHint, parseFileRef } from './file-links';
+import { findFileRefs, firstRefHint, parseFileRef, decodePath } from './file-links';
 import { fileTip, renderCodespanInner } from './codespan-link';
 import { parseForgeLink, type ForgeProvider } from './forge-links';
 import AzureDevOpsMark from './forge-icons/azuredevops.svg';
@@ -118,7 +118,8 @@ renderer.link = function (token: Tokens.Link): string {
     const ref = parseFileRef(href, 'plausible-path');
     if (ref) {
         const line = ref.lines[0] ?? 0;
-        return `<a class="cv-file-link" data-file="${escapeHtml(ref.path)}" data-line="${line}"${fileTip(escapeHtml(ref.path), line, line, escapeHtml(text))}>${escapeHtml(text)}</a>`;
+        const path = escapeHtml(decodePath(ref.path));
+        return `<a class="cv-file-link" data-file="${path}" data-line="${line}"${fileTip(path, line, line, escapeHtml(text))}>${escapeHtml(text)}</a>`;
     }
     return escapeHtml(text);
 };
@@ -147,38 +148,33 @@ const fileLinkExtension = {
             type: 'fileLink',
             raw: ref.match,
             path: ref.path,
+            suffix: ref.suffix,
             lines: ref.lines,
             ends: ref.ends,
         };
     },
-    renderer(token: { path: string; lines: number[]; ends: number[]; raw: string }): string {
+    renderer(token: { path: string; suffix: string; lines: number[]; ends: number[] }): string {
         const file = escapeHtml(token.path);
         // data-line-end carries the last line of a range so the host selects the whole block
         // (Options → Chat → SelectLinesOnOpen); it equals data-line for a single line.
         const anchor = (label: string, line: number, end = line): string =>
             `<a class="cv-file-link" data-file="${file}" data-line="${line}" data-line-end="${end}"${fileTip(file, line, end, label)}>${label}</a>`;
-        // No line → single link on the whole path (file:// scheme dropped from the label as noise).
+        // No line → single link on the whole path (the path carries no file:// scheme: it is noise).
         if (token.lines.length === 0) {
-            return anchor(escapeHtml(token.path.replace(/^file:\/\/\/?/i, '')), 0);
+            return anchor(file, 0);
         }
         // Single line → label the link with what the model actually wrote, so a range keeps its end
-        // ("x.ts:100-120" stays readable) and "#L128" keeps its GitHub shape. Only the file:// scheme
-        // is dropped, as noise.
+        // ("x.ts:100-120" stays readable) and "#L128" keeps its GitHub shape.
         if (token.lines.length === 1) {
-            return anchor(
-                escapeHtml(token.raw.replace(/^file:\/\/\/?/i, '')),
-                token.lines[0],
-                token.ends[0],
-            );
+            return anchor(escapeHtml(token.path + token.suffix), token.lines[0], token.ends[0]);
         }
         // "file.cs:124,185,202" → the first link carries "file.cs:124", the rest are just the bare
         // line numbers (same file, different line), commas as plain text between them. Each label is
         // the element as written, so a range inside the list keeps its end ("100-120,130").
-        const name = escapeHtml(token.path.replace(/^file:\/\/\/?/i, ''));
-        const written = token.raw.slice(token.raw.indexOf(':') + 1).split(',');
+        const written = token.suffix.replace(/^:/, '').split(',');
         const [first, ...rest] = token.lines;
         let html = anchor(
-            `${name}:${escapeHtml(written[0] ?? String(first))}`,
+            `${file}:${escapeHtml(written[0] ?? String(first))}`,
             first,
             token.ends[0],
         );
@@ -189,7 +185,36 @@ const fileLinkExtension = {
     },
 };
 
-marked.use({ gfm: true, breaks: true, renderer, extensions: [fileLinkExtension] });
+// [x](C:/my docs/a.html): CommonMark ends a link target at a space, so marked leaves the whole thing
+// as text, but the model writes Windows paths that way. Drive paths only: anything else with a space
+// in the target is no link here either.
+const SPACED_LINK =
+    /^\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\(((?:file:\/\/\/?)?[A-Za-z]:[\\/](?:[^()\n<>"]|\([^()\n<>"]*\))*)\)/i;
+const spacedLinkExtension = {
+    name: 'spacedLink',
+    level: 'inline' as const,
+    start(src: string): number | undefined {
+        const i = src.indexOf('[');
+        return i < 0 ? undefined : i;
+    },
+    tokenizer(src: string) {
+        const m = SPACED_LINK.exec(src);
+        if (!m || !m[2].includes(' ') || !parseFileRef(m[2], 'plausible-path')) {
+            return undefined;
+        }
+        return { type: 'spacedLink', raw: m[0], text: m[1], href: m[2] };
+    },
+    renderer(token: { text: string; href: string }): string {
+        return renderer.link(token as unknown as Tokens.Link);
+    },
+};
+
+marked.use({
+    gfm: true,
+    breaks: true,
+    renderer,
+    extensions: [fileLinkExtension, spacedLinkExtension],
+});
 
 // marked + DOMPurify is expensive, and the callers are Lit render() bodies: a component re-renders
 // whenever ANY of its properties changes (a hover row appearing, a timer ticking, a sibling

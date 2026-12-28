@@ -66,6 +66,26 @@ public class PathHelpersTests
     }
 
     [Theory]
+    [InlineData(@"\\evil\share\x.html", @"C:\proj", true)]
+    [InlineData("//evil/share/x.html", @"C:\proj", true)]
+    [InlineData(@" \\evil\share\x.html", @"C:\proj", true)]
+    [InlineData(@"\\evil@SSL\share\x.html", @"\\evil\proj", true)]
+    [InlineData(@"\\?\UNC\evil\share\x.html", @"C:\proj", true)]
+    [InlineData(@"\??\UNC\evil\share\x.html", @"C:\proj", true)]
+    [InlineData(@"\\?\GLOBALROOT\Device\Mup\evil\x.html", @"C:\proj", true)]
+    [InlineData(@"\\evil\share\x.html", null, true)]
+    // The server the solution itself is on, whichever share.
+    [InlineData(@"\\NAS\other\x.html", @"\\nas\proj", false)]
+    // This machine.
+    [InlineData(@"C:\proj\x.html", @"C:\proj", false)]
+    [InlineData(@"\\?\C:\proj\x.html", @"C:\proj", false)]
+    [InlineData(@"\\wsl$\Ubuntu\home\x.html", @"C:\proj", false)]
+    [InlineData("src/x.html", @"\\nas\proj", false)]
+    [InlineData("", @"C:\proj", false)]
+    public void IsOnForeignServer_sees_every_spelling_of_a_share(string path, string cwd, bool expected)
+        => Assert.Equal(expected, PathHelpers.IsOnForeignServer(path, cwd));
+
+    [Theory]
     // The same file written the two ways the two sides of the wire write it.
     [InlineData(@"C:\proj\demo\File.cs", @"c:\proj\demo\File.cs", true)]
     [InlineData("file:///c:/proj/demo/File.cs", @"C:\proj\demo\File.cs", true)]

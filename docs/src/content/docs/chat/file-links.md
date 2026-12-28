@@ -32,7 +32,7 @@ actually writes:
 | `ClaudeInstall.cs#L103` · `bar.ts#45` · `x.ts#L35-L48` | the GitHub form |
 | `markdown.ts:57,file-links.ts:130` | two files in one run: **two separate links** |
 | `[McpServerHost.cs:192](src/…/McpServerHost.cs:192)` | a markdown link: uses the full path |
-| `file://C:\…\report.html` | absolute path (the `file://` is dropped from the label) |
+| `file:///C:/…/report.html` · `file://C:\…\report.html` | absolute path (the `file://` is dropped from the label) |
 
 The label always keeps what the model wrote, so a range stays readable as `100-120` instead of being
 trimmed to its first line. A column (`x.ts:47:12`) is parsed and dropped: it never becomes the end
@@ -53,10 +53,11 @@ render a blue link that does nothing when clicked, it degrades to plain text.
 
 A **fenced code block is left untouched**: a path in an example command stays literal text. An
 inline code span is linked only when the whole span is one reference (`` `ClientEvents.cs:208` ``),
-which is how the model usually writes a location; a span holding anything more, such as
+which is how the model usually writes a location. There, and in a markdown link, a path that starts
+with a drive may hold spaces (`` `C:/my docs/report.html` ``). A span holding anything more, such as
 `` `cat Foo.cs:12` ``, is a command and stays as it is.
 
-Three limits in prose: a bare file name with no folder and no line ("see README.md") is not
+Four limits in prose: a path with spaces is not recognised whole; a bare file name with no folder and no line ("see README.md") is not
 linked, it needs a path separator or a line; names with no extension (`Makefile`, `Dockerfile`) are
 never linked; and a markdown link whose target is a range opens at its first line without selecting
 the range, which only references written in prose or as an inline code span do.
@@ -65,9 +66,9 @@ the range, which only references written in prose or as an inline code span do.
 
 A click routes by what the reference is:
 
-- an **`.html` report or a `file://` link** (e.g. the page `/insights` produces) opens in your
+- an **`.html` report** (e.g. the page `/insights` produces) opens in your
   **default browser**: you want it rendered, not its source in the editor;
-- **everything else** (code and text) opens in **Visual Studio** at the line.
+- **everything else** (code and text), also when written as a `file://` URL, opens in **Visual Studio** at the line.
 
 A reference that names a range (`StatsService.cs:35-48`, `x.ts#L35-L48`) opens the file and
 **selects those lines**, so the block Claude is talking about is highlighted rather than just
@@ -80,7 +81,10 @@ The click carries the raw reference to Visual Studio, which resolves it the same
 opens in the editor or in the browser. An environment variable in it (`%LOCALAPPDATA%\Temp\report.html`,
 `%USERPROFILE%\.claude\CLAUDE.md`) is expanded first, then:
 
-1. an **absolute path** that exists → opened directly;
+1. an **absolute path** that exists → opened directly. A path on a network server
+   (`\\server\share\…`) is refused unless the working directory is on that same server: Windows signs
+   in to a server as soon as a file on it is looked at, and the text of a link is not always Claude's
+   own;
 2. a **path relative to the working directory** → resolved and opened;
 3. a **bare file name** (`ClientEvents.cs`, no folders) → searched under the working directory
    (skipping `bin` / `obj` / `.git` / `node_modules`), first match wins.

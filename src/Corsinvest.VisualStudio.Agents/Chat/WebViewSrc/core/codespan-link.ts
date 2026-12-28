@@ -79,7 +79,7 @@ export function renderCodespanInner(text: string, deps: CodespanDeps): string {
     }
     // The label is what was written, so a range stays readable as "35-48" and "#L128" keeps its
     // GitHub shape instead of being normalised to its first line.
-    const written = ref.match.slice(ref.path.length);
+    const written = ref.suffix;
     if (ref.lines.length === 1) {
         return link(ref.path + written, ref.lines[0], ref.ends[0]);
     }

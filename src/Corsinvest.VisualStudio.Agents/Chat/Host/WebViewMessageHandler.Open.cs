@@ -21,14 +21,14 @@ internal sealed partial class WebViewMessageHandler
                                                                   await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
                                                                   var p = data.ToObject<Contracts.IdeFileNotification>();
                                                                   var raw = p.FilePath ?? "";
-                                                                  var filePath = ResolveFilePath(raw);
+                                                                  var filePath = ResolveFilePath(raw, out var failure);
                                                                   if (filePath == null)
                                                                   {
                                                                       // Nothing was found anywhere ResolveFilePath looks, so name the path the link
                                                                       // carried rather than one we resolved: that is what the user can act on. The
                                                                       // reason stays open: moved, renamed, deleted, or a temp file Windows cleared out
                                                                       // are all the same miss from here.
-                                                                      NoticeOpenFailed(raw, "not found");
+                                                                      NoticeOpenFailed(raw, failure);
                                                                       return;
                                                                   }
                                                                   // endLine defaults to startLine when the WebView omits it (single-line open).
@@ -181,18 +181,26 @@ internal sealed partial class WebViewMessageHandler
     {
         var url = data.ToObject<Contracts.ExternalUrlNotification>().Url ?? "";
         // Two characters at least, so a drive letter is not taken for a scheme. Anything with one
-        // goes to the shell untouched: in a URL a '%' is an escape, not a variable.
-        if (System.Text.RegularExpressions.Regex.IsMatch(url, @"^[A-Za-z][A-Za-z0-9+.\-]+:"))
+        // goes to the shell untouched: in a URL a '%' is an escape, not a variable. Except file:, which
+        // is a path like any other and gets the same checks.
+        if (!url.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+            && System.Text.RegularExpressions.Regex.IsMatch(url, @"^[A-Za-z][A-Za-z0-9+.\-]+:"))
         {
             ShellHelpers.OpenExternal(url);
             return;
         }
         // A document link written as a bare path (an .html report): resolved like a file link, then
         // handed to the shell as a path, which opens it in the browser.
-        var path = ResolveFilePath(url);
+        var path = ResolveFilePath(url, out var failure);
         if (path == null)
         {
-            NoticeOpenFailed(url, "not found");
+            NoticeOpenFailed(url, failure);
+            return;
+        }
+        // The shell runs a script it is handed: only a page goes to it.
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".html" or ".htm"))
+        {
+            OpenFileInEditorAsync(path, 0, 0).FileAndForget(nameof(WebViewMessageHandler));
             return;
         }
         ShellHelpers.OpenExternal(path);
