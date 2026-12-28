@@ -152,6 +152,25 @@ public class UsageStatusFormatTests
     }
 
     [Theory]
+    // The next week: last week's 99% must not be shown against it.
+    [InlineData("2026-09-27T05:00:00Z", 0)]
+    // The same reset, as the event rounds it.
+    [InlineData("2026-09-20T05:00:00Z", 99)]
+    public void An_event_without_a_figure_keeps_the_old_one_only_within_its_window(string resetsAt, int expected)
+    {
+        var updated = UsageStatusFormat.ApplyRateLimit(
+            new[] { Window(UsageMapper.WeeklyKind, 99, "2026-09-20T04:59:59Z") },
+            new RateLimitInfo
+            {
+                Status = "allowed",
+                RateLimitType = "seven_day",
+                ResetsAt = DateTimeOffset.Parse(resetsAt, Invariant).ToUnixTimeSeconds(),
+            });
+
+        Assert.Equal(expected, Assert.Single(updated).Utilization);
+    }
+
+    [Theory]
     // Credit, not a window.
     [InlineData("overage")]
     // Scoped to a model the event doesn't name, so there is no telling which row it is.
